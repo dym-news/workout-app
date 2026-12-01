@@ -348,6 +348,7 @@ RENDER.home = () => {
       ${restNotice(t.day)}
       ${draft ? '' : '<button class="btn primary big" data-act="startWorkout" style="margin-top:var(--sp-3)">운동 시작</button>'}
     </div>
+    ${planCard()}
     <div class="card">
       <div class="card-title">오늘 소모 계획 <span class="side">순소모 기준</span></div>
       ${kcalBar([{ name: '준비', v: t.warmNet, cls: 'b1', color: '--figure-far' }, { name: '근력', v: t.strengthNet, cls: 'b2', color: '--primary' }, { name: '유산소', v: c.net, cls: 'b3', color: '--success' }], t.targetNet)}
@@ -614,7 +615,7 @@ function fatPlanCard(r) {
   return `${head}
     <div class="notice ${f.level === 'high' ? 'warn' : 'info'}" style="margin-bottom:var(--sp-2)">
       목표 체지방률 <b>${f.mid}%</b>(표준 가운데)까지 근육은 지키고 <b>체지방 약 ${f.loss}kg</b>을 빼면 체중은 약 <b>${f.targetW}kg</b>이 돼요.<br>
-      속도는 주당 체중의 <b>${f.rate}%</b>(약 ${f.weekly}kg)로 약 <b>${f.weeks}주</b> 걸려요.
+      속도는 주당 체중의 <b>${f.rate}%</b>(약 ${f.weekly}kg)로 약 <b>${f.weeks}주</b> 걸려요.${f.slowed ? '<br><span class="small">하루 섭취가 기초대사량보다 적어지지 않도록 기간을 넉넉히 잡았어요.</span>' : ''}
       ${f.stage ? `<br>기간이 길어서 <b>1단계 12주 목표</b>부터 추천해요: 체중 <b>${f.stage.weight}kg</b> · 체지방률 약 <b>${f.stage.pct}%</b> (−${f.stage.loss}kg)` : ''}
     </div>
     <div class="small bold">이렇게 운동하세요</div>
@@ -1223,7 +1224,7 @@ function cardioResult(c) {
 }
 function cardioCalcText(c) {
   const r = cardioResult(c);
-  return `${r.avg ? `평균 속도 <b>시속 ${fmt(r.avg)}km</b> · ` : ''}${r.min}분 · 칼로리 <b>약 ${kc(r.kcal)}kcal</b> <span class="muted">(${r.src})</span>`;
+  return `${r.avg ? `평균 속도 <b>시속 ${fmt(r.avg)}km</b> · ` : ''}${r.min}분 · 칼로리 <b>약 ${kc(r.kcal)}kcal</b> <span class="muted">(${r.src})</span>${EX[c.exId].ctl === 'speed' && (r.incline || 0) > 15 ? '<br><span style="color:var(--danger)">경사가 너무 커요. 트레드밀 경사는 보통 0~15%예요 (예: 4.0 → 4).</span>' : ''}`;
 }
 
 RENDER.cardio = () => {
@@ -1825,6 +1826,96 @@ setInterval(() => {
   }
 }, 250);
 
+// 홈: 맞춤 운동 플랜 (profile.plan에 저장된 내용)
+function planCard() {
+  const pl = S.profile.plan; if (!pl) return '';
+  const today = ymd(), days = Math.floor((new Date(today) - new Date(pl.start)) / 86400000);
+  const wk = days >= 0 ? Math.floor(days / 7) + 1 : 0;
+  const cp = (pl.checkpoints || []).find(c => c.date >= today);
+  return `<details class="card" ${S.form.planOpen ? 'open' : ''} data-plan>
+    <summary><span><b>내 운동 플랜</b> <span class="small muted">${wk > 0 ? `${wk}주차 / ${pl.weeks}주` : `${pl.start.slice(5).replace('-', '/')} 시작`}</span></span></summary>
+    ${cp ? `<div class="notice info slim">다음 점검 <b>${cp.date.slice(5).replace('-', '/')}</b> · 목표 체중 약 <b>${cp.kg}kg</b> · 인바디 다시 재기</div>` : ''}
+    ${pl.sections.map(sec => `<div class="small bold" style="margin-top:var(--sp-3)">${sec.t}</div><ul class="small" style="margin:var(--sp-1) 0 0">${sec.l.map(x => `<li>${x}</li>`).join('')}</ul>`).join('')}
+    <p class="xs muted" style="margin-bottom:0">${pl.note || ''}</p>
+  </details>`;
+}
+document.addEventListener('toggle', e => { if (e.target.matches && e.target.matches('[data-plan]')) S.form.planOpen = e.target.open; }, true);
+
+// 1회만: 2026-12-02 시작 맞춤 플랜 (백업 분석 결과를 이 사용자 기록에만 적용 · 수치는 기기 안 기록으로 계산)
+async function fixOnce20261202Plan() {
+  const p = S.profile;
+  if (p.plan20261202 || p.createdAt !== '2026-11-19T13:42:10.640Z') return;
+  const kg = p.weight;
+  // ① 트레드밀 경사 30·40% → 3·4%로 바로잡고 칼로리 다시 계산 (트레드밀 경사는 0~15%)
+  for (const r of S.cardio.filter(x => x.exId === 'treadmill' && ((x.incline || 0) > 15 || (x.set && x.set.incline > 15)))) {
+    const inc = Math.round(((r.incline > 15 ? r.incline : r.set.incline)) / 10 * 10) / 10;
+    r.set = Object.assign({}, r.set, { incline: inc }); if (r.incline != null) r.incline = inc;
+    const met = Logic.cardioMET('treadmill', r.intensity || 'low', { speed: r.avgSpeed || r.set.speed, incline: inc }, kg).met;
+    r.met = met; r.kcal = Math.round(Logic.kcal(met, kg, r.minutes)); r.net = Math.round(Logic.netKcal(met, kg, r.minutes));
+    if (r.kcalSource) r.kcalSource = `계산값 (MET ${met})`;
+    await DB.put('cardio', r);
+  }
+  const tn = S.next['cardio:treadmill:low'];
+  if (tn && tn.set && tn.set.incline > 15) { tn.set.incline = Math.round(tn.set.incline / 10 * 10) / 10; await DB.put('next', tn); }
+  // ② '쉬움'이었거나 목표 횟수 끝(15회)에 닿은 운동은 무게를 올림
+  const bump = { squat: [25, 10], lat_pulldown: [25, 10], one_arm_row: [6, 10], leg_curl: [20, 10], standing_calf: [10, 12], db_shoulder: [6, 12], side_lateral: [2, 12] };
+  for (const [id, [w, r]] of Object.entries(bump)) {
+    const n = S.next[id];
+    if (n && n.updated > '2026-12-01T23:59') continue;   // 그 뒤에 직접 바꾼 건 그대로
+    await DB.put('next', { key: id, weight: w, reps: r, hardStreak: 0, manual: true, updated: new Date().toISOString() });
+  }
+  // ③ 목표: 인바디 기준 체지방률 표준 가운데까지, 하루 섭취가 기초대사량 밑으로 안 내려가는 속도 (값은 기기 안 기록으로 계산)
+  const body = latestBody(), f = body && Logic.fatPlan(body, p);
+  if (!f || f.mode !== 'loss') return;
+  const W0 = f.W;
+  p.target = f.targetW; p.weeks = f.weeks;
+  p.rules = Object.assign({}, p.rules, { cardioMinMinutes: f.cardioMin });
+  p.fatGoal = { from: body.date, pct: f.mid, finalPct: f.mid };
+  const g = Logic.goalCheck(p, Logic.rules(p));
+  const start = new Date(2026, 11, 2), dAt = w => ymd(new Date(start.getTime() + w * 7 * 86400000 - 86400000));
+  const sd = s2 => `${+s2.slice(5, 7)}/${+s2.slice(8)}`;
+  const cps = [4, 8, 12, 16].filter(w => w <= f.weeks).map(w => ({ date: dAt(w), kg: Math.round((W0 - f.weekly * w) * 10) / 10 }));
+  if (f.weeks % 4) cps.push({ date: dAt(f.weeks), kg: f.targetW });
+  const end = dAt(f.weeks);
+  const sess = new Set([...S.strength, ...S.cardio].map(x => x.sessionId)).size;
+  const firstDay = S.weights.length ? S.weights[0] : null, lastDay = S.weights.length ? S.weights[S.weights.length - 1] : null;
+  const gain = firstDay && lastDay ? Math.round((lastDay.kg - firstDay.kg) * 10) / 10 : 0;
+  const goodAbd = (body.visceral == null || body.visceral < 10) && (body.whr == null || body.whr < 0.9);
+  p.plan = {
+    start: ymd(start), weeks: f.weeks, checkpoints: cps,
+    sections: [
+      { t: `🎯 목표 (${sd(ymd(start))} ~ ${end.slice(0, 4)}/${sd(end)}, ${f.weeks}주)`, l: [
+        `체중 <b>${fmt(W0)}kg → ${fmt(f.targetW)}kg</b> · 체지방률 <b>${f.pct}% → 약 ${f.mid}%</b> (체지방 약 ${fmt(f.loss)}kg만 빼고 근육은 지키기)`,
+        `주당 약 ${fmt(f.weekly)}kg씩 천천히 — 하루 섭취가 기초대사량(약 ${kc(g.bmr)}kcal) 밑으로 안 내려가는 속도예요`,
+        goodAbd ? '내장지방·복부지방률은 정상이라, 지금은 <b>체지방률</b>만 낮추면 돼요' : '내장지방·복부지방도 높아요. 유산소와 식단을 꾸준히 지키세요'] },
+      { t: `🏋️ 주 ${p.freq}회 순서 (앱이 차례대로 알려 줘요)`, l: [
+        currentCycle().slice(S.routine.pointer % currentCycle().length).concat(currentCycle().slice(0, S.routine.pointer % currentCycle().length)).map(k => Logic.DAYS[k].name).join(' → '),
+        `이틀 연속 하면 하루 쉬기 · 바쁜 주에도 <b>최소 ${Math.max(3, p.freq - 1)}회</b>${sess ? ` (지난 기록은 ${sess}회였어요)` : ''}`,
+        `매번: 준비운동 5분 → 근력 20~35분 → 유산소 <b>최소 ${f.cardioMin}분</b> (총 1시간 안쪽)`] },
+      { t: '💪 근력 강도', l: [
+        '무게는 2~3회 여유(RPE 7~8)로 · 목표 횟수 끝(15회)을 채우면 다음엔 무게 한 칸 올리기',
+        `쉬움이었던 운동은 무게를 올려 두었어요: <b>${Object.keys(bump).filter(id => !['db_shoulder', 'side_lateral'].includes(id)).map(id => `${EX[id].name} ${bump[id][0]}kg`).join(' · ')}</b>`,
+        '감량 중에도 무게를 줄이지 않는 게 근육을 지키는 핵심이에요'] },
+      { t: '🏃 유산소', l: [
+        '트레드밀: 시속 6~6.5km, <b>경사 4~8%</b> 빠르게 걷기 (경사는 0~15% 사이 숫자예요)',
+        '천국의 계단: 레벨 3~4 · 숨이 차지만 대화는 되는 정도',
+        `1회 운동 목표 순소모 약 <b>${kc(g.sessionTarget)}kcal</b> — 앱이 근력·유산소로 나눠 시간을 정해요`] },
+      { t: '🍚 식단', l: [
+        `하루 섭취 약 <b>${kc(g.intake)}kcal</b> (유지 칼로리 약 ${kc(g.maintain)}kcal에서 하루 약 ${kc(g.dailyDelta)}kcal 덜 먹기)`,
+        `단백질 하루 <b>${Math.round(f.protein[0] / 10) * 10}g 이상</b> (끼니마다 손바닥 1~2개 크기 고기·생선·달걀·두부)`,
+        `물 하루 ${(Math.round(W0 * 0.03 * 10) / 10)}~${(Math.round(W0 * 0.035 * 10) / 10)}L · 술·야식 줄이기`] },
+      { t: '📏 점검', l: [
+        `체중: 아침 공복·화장실 다녀온 뒤 주 2~3회${gain >= 1 ? ` (최근 +${fmt(gain)}kg은 운동 시작 직후 생기는 수분 변화일 수 있어요)` : ''}`,
+        `인바디: 4주마다 같은 조건 (${cps.map(c => sd(c.date)).join(' · ')})${body.smm ? ` — 골격근량 ${fmt(body.smm)}kg 유지가 목표` : ''}`] },
+    ],
+    note: `${sd(body.date)} 기록(운동 ${sess}회·인바디)을 분석해 만든 플랜이에요. 트레드밀 경사가 15%를 넘게 들어간 기록은 10으로 나눠 바로잡고 칼로리를 다시 계산했어요. 설정에서 목표를 바꾸면 계획도 따라 바뀌어요.`,
+  };
+  p.plan20261202 = true;
+  S.form.planOpen = true;
+  await DB.put('profile', p);
+  await loadAll();
+}
+
 // 1회만: 2026-12-01에 건너뛰고 따로 한 '레그 스쿼트 머신 15kg × 12·13·15회'를 그날 기록에 넣음 (사용자 요청)
 async function fixOnce20261201() {
   if (S.profile.fix20261201 || !EX.leg_squat) return;
@@ -1864,6 +1955,7 @@ async function fixOnce20261201() {
     const sig = currentCycle().join(',');
     if (S.routine.sig !== sig) { S.routine.sig = sig; S.routine.pointer = 0; await DB.put('routine', S.routine); }
     try { await fixOnce20261201(); } catch (e) { /* 다음에 다시 시도 */ }
+    try { await fixOnce20261202Plan(); } catch (e) { /* 다음에 다시 시도 */ }
     S.workout = loadDraft();
     go('home');
   }

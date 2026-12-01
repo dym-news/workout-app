@@ -184,7 +184,10 @@
   const F1 = Logic.fatPlan({ weight: 80, fatPct: 26 }, man), F2 = Logic.fatPlan({ weight: 55, fatPct: 24 }, woman), F3 = Logic.fatPlan({ weight: 100, fatPct: 35 }, man);
   h += `<tr><td>체지방 감량 추천</td><td>남 80kg·26%</td><td>체지방 15%·약 69.6kg·주 1%·13주</td><td>${F1.mid}% · ${F1.targetW}kg · 주 ${F1.rate}% · ${F1.weeks}주 · 단백질 ${F1.protein.join('~')}g</td><td>${mark(F1.targetW === 69.6 && F1.weeks === 13 && F1.mode === 'loss')}</td></tr>`;
   h += `<tr><td>표준이면 유지 추천</td><td>여 55kg·24%</td><td>유지</td><td>${F2.mode}</td><td>${mark(F2.mode === 'keep')}</td></tr>`;
-  h += `<tr><td>오래 걸리면 1단계 12주</td><td>남 100kg·35%</td><td>12주 단계 목표</td><td>${F3.weeks}주 → 1단계 ${F3.stage && F3.stage.weight}kg</td><td>${mark(F3.stage && F3.stage.weeks === 12 && F3.stage.weight === 88)}</td></tr>`;
+  h += `<tr><td>오래 걸리면 1단계 12주</td><td>남 100kg·35%</td><td>12주 단계 목표</td><td>${F3.weeks}주 → 1단계 ${F3.stage && F3.stage.weight}kg</td><td>${mark(F3.stage && F3.stage.weeks === 12 && F3.stage.weight > 87 && F3.stage.weight < 89)}</td></tr>`;
+  const P4 = { height: 175, weight: 78, target: 72, weeks: 12, sex: 'male', age: 35, freq: 5, minutes: 60, level: 'beginner' };
+  const F4 = Logic.fatPlan({ weight: 78, fatPct: 22 }, P4), G4 = Logic.goalCheck(Object.assign({}, P4, { target: F4.targetW, weeks: F4.weeks }));
+  h += `<tr><td>섭취가 기초대사량 밑이면 기간 늘림</td><td>남 78kg·22%</td><td>늘린 뒤 섭취 ≥ 기초대사량</td><td>${F4.targetW}kg · ${F4.weeks}주 ${F4.slowed ? '(늘림)' : ''} · 섭취 ${G4.intake} / 기초 ${G4.bmr}</td><td>${mark(F4.slowed && !G4.lowIntake)}</td></tr>`;
   const gB = Logic.goalCheck(Object.assign({}, { height: 175, weight: 80, target: 72, weeks: 12, sex: 'male', age: 40, freq: 4, minutes: 60 }, { bmrMeasured: 1800 }), R);
   h += `<tr><td>인바디 기초대사량 1800 입력</td><td>공식 대신 측정값 사용</td><td>1800</td><td>${gB.bmr}</td><td>${mark(gB.bmr === 1800)}</td></tr>`;
   document.getElementById('t-body').innerHTML = h;

@@ -595,15 +595,18 @@ const Logic = (() => {
     const weekly = W * rate / 100;                                               // kg/주
     const targetW = ffm / (1 - mid / 100);
     const loss = W - targetW;
-    const weeks = Math.max(4, Math.ceil(loss / weekly));
+    let weeks = Math.max(4, Math.ceil(loss / weekly)), slowed = false;
+    // 하루 섭취가 기초대사량보다 적어지면 근육 손실·요요 위험 → 기간을 늘림
+    while (weeks < 52 && goalCheck(Object.assign({}, p, { weight: W, target: targetW, weeks })).lowIntake) { weeks++; slowed = true; }
+    const realWeekly = loss / weeks;
     let stage = null;
     if (weeks > 16) {
-      const sl = weekly * 12, sw = W - sl;
+      const sl = realWeekly * 12, sw = W - sl;
       stage = { weeks: 12, weight: round1(sw), loss: round1(sl), pct: round1((fm - sl) / sw * 100) };
     }
     return Object.assign(base, {
-      mode: 'loss', rate, weekly: Math.round(weekly * 100) / 100, targetW: round1(targetW), loss: round1(loss), weeks, stage,
-      daily: Math.round(weekly * 7700 / 7),
+      mode: 'loss', rate: Math.round(realWeekly / W * 1000) / 10, weekly: Math.round(realWeekly * 100) / 100, targetW: round1(targetW), loss: round1(loss), weeks, stage, slowed,
+      daily: Math.round(realWeekly * 7700 / 7),
       cardioMin: level === 'high' ? 25 : 20,
       activity: level === 'high' ? 300 : 250,
     });
