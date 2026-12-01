@@ -447,7 +447,7 @@ function bodySummaryLine() {
   const a = Logic.bodyAssess(r, S.profile, prevBody(r));
   const bad = a.items.filter(x => x.level === 'bad' || x.level === 'caution');
   return `<p class="small" style="margin:-4px 0 var(--sp-2)"><span class="muted">최근 인바디 ${r.date.slice(5).replace('-', '/')}:</span>
-    ${bad.length ? bad.slice(0, 3).map(x => `<span class="lv-${x.level}"><span class="lv-dot ${x.level}"></span>${x.name.split(' ')[0]} ${x.status}</span>`).join(' · ') : '<span class="lv-good"><span class="lv-dot good"></span>모두 정상</span>'}</p>`;
+    ${S.profile.fatGoal && r.fatPct != null ? `<span>체지방 목표 ${S.profile.fatGoal.pct}%까지 <b>${fmt(Math.max(0, r.fatPct - S.profile.fatGoal.pct))}%p</b> 남음</span> · ` : ''}${bad.length ? bad.slice(0, 3).map(x => `<span class="lv-${x.level}"><span class="lv-dot ${x.level}"></span>${x.name.split(' ')[0]} ${x.status}</span>`).join(' · ') : '<span class="lv-good"><span class="lv-dot good"></span>모두 정상</span>'}</p>`;
 }
 function bodyCard() {
   const r = latestBody();
@@ -474,6 +474,7 @@ function bodyCard() {
       <span class="std">${x.std}</span></div>`).join('')}
     <div class="notice info" style="margin-bottom:0"><b>이렇게 해 보세요</b><ul style="margin:var(--sp-1) 0 0">${a.advice.map(t => `<li>${t}</li>`).join('')}
       <li>하루 물 권장량 약 <b>${a.water[0]}~${a.water[1]}L</b> (체중 1kg당 30~35ml), 운동한 날은 더 마시세요.</li></ul></div>
+    ${fatPlanCard(r)}
     ${metrics.length ? `<div class="choice wrap3" style="margin-top:var(--sp-4)">${metrics.map(k => `<button class="${S.form.bodyMetric === k ? 'on' : ''}" data-act="bodyMetric" data-val="${k}">${mName(k)}</button>`).join('')}</div>
       <div class="chart-box" style="margin-top:var(--sp-3)"><canvas id="chart-body"></canvas></div>` : ''}
     ${S.form.bodyOpen ? '' : '<button class="btn primary" data-act="bodyOpen" style="margin-top:var(--sp-3)">＋ 새 인바디 입력</button>'}${form}
@@ -517,6 +518,129 @@ function drawBodyChart() {
     options: { responsive: true, maintainAspectRatio: false, animation: false, plugins: { legend: { display: false } },
       scales: { x: { ticks: { color: text, maxTicksLimit: 6 }, grid: { color: line } }, y: { ticks: { color: text, maxTicksLimit: 6 }, grid: { color: line } } } },
   });
+}
+
+// =========================================================
+// 운동 검색 상자 (대체 운동·기록 추가에 같이 씀)
+//  act: 고르면 실행할 동작 / attrs: 버튼에 붙일 data 속성 / exclude: 뺄 운동 / prefer: 먼저 보여 줄 운동
+// =========================================================
+const normQ = t => (t || '').toLowerCase().replace(/[\s·()\-]/g, '');
+function exOptBtn(e, act, attrs) {
+  return `<button class="btn ex-opt" style="margin-top:var(--sp-2);justify-content:space-between" data-act="${act}" ${attrs} data-id="${e.id}"><span>${e.name}</span><span class="small muted">${e.part} · ${EQUIP_NAME[e.equip]}</span></button>`;
+}
+function exSearchBox(act, attrs = '', exclude = [], prefer = []) {
+  const pref = prefer.filter(id => EX[id] && !exclude.includes(id));
+  return `<div class="ex-search-box" data-sact="${act}" data-sattrs="${encodeURIComponent(attrs)}" data-sex="${exclude.join(',')}">
+    <input type="search" class="ex-search" placeholder="🔍 운동 검색 (예: 스쿼트, 덤벨, 가슴, 머신)" aria-label="운동 검색" style="margin-top:var(--sp-2)">
+    <div class="ex-pref">${pref.length ? `<div class="small bold" style="margin-top:var(--sp-3)">추천</div>${pref.map(id => exOptBtn(EX[id], act, attrs)).join('')}` : ''}
+      <details style="margin-top:var(--sp-3)"><summary class="small">전체 운동 목록 보기</summary>${EXERCISES.filter(e => !e.cardio && !exclude.includes(e.id)).map(e => exOptBtn(e, act, attrs)).join('')}</details></div>
+    <div class="ex-res"></div></div>`;
+}
+document.addEventListener('input', e => {
+  const el = e.target; if (!el.classList || !el.classList.contains('ex-search')) return;
+  const box = el.closest('.ex-search-box'), q = normQ(el.value);
+  const pref = box.querySelector('.ex-pref'), res = box.querySelector('.ex-res');
+  if (!q) { pref.hidden = false; res.innerHTML = ''; return; }
+  pref.hidden = true;
+  const ex = box.dataset.sex ? box.dataset.sex.split(',') : [], attrs = decodeURIComponent(box.dataset.sattrs);
+  const hit = EXERCISES.filter(x => !x.cardio && !ex.includes(x.id) && normQ(x.name + x.part + EQUIP_NAME[x.equip] + (x.yt || '') + x.id).includes(q));
+  res.innerHTML = hit.length ? hit.map(x => exOptBtn(x, box.dataset.sact, attrs)).join('') : '<p class="small muted" style="margin-top:var(--sp-2)">찾는 운동이 없어요. 다른 말로 찾아보세요. (예: 스쿼트 → "스쿼트", 덤벨 운동 → "덤벨")</p>';
+});
+
+// =========================================================
+// 기록에 운동 직접 추가 (건너뛴 운동을 나중에 했을 때 등)
+// =========================================================
+function recAddBox(sid, day, where) {
+  const f = S.form.recAdd;
+  const key = sid ? 's' + sid : 'd' + day;
+  if (!f || f.key !== key || f.where !== where) return `<button class="btn small" data-act="recAddOpen" data-sid="${sid || ''}" data-day="${day || ''}" data-where="${where}" style="margin-top:var(--sp-2)">＋ 운동 기록 추가</button>`;
+  if (!f.exId) {
+    const sess = sid ? [...S.strength].filter(x => x.sessionId === sid) : [];
+    const dk = sess.length ? sess[0].dayKey : null;
+    const prefer = dk && Logic.DAYS[dk] ? Logic.DAYS[dk].list : [];
+    return `<div class="card tight" style="background:var(--surface);margin-top:var(--sp-2)">
+      <div class="card-title">어떤 운동을 했나요? <button class="btn small" data-act="recAddClose">닫기</button></div>
+      ${exSearchBox('recAddPick', '', sess.map(x => x.exId), prefer)}</div>`;
+  }
+  const ex = EX[f.exId], weighted = Logic.isWeighted(ex), unit = Logic.prescription(ex, S.profile.level, rules()).unit;
+  return `<div class="card tight" style="background:var(--surface);margin-top:var(--sp-2)">
+    <div class="card-title">${ex.name} <button class="btn small" data-act="recAddPick" data-id="">운동 바꾸기</button></div>
+    ${f.sets.map((x, i) => `<div class="set-edit"><span class="lb">${i + 1}세트</span>
+      ${weighted ? `<input type="number" inputmode="decimal" step="any" value="${x.w}" data-radd="w" data-i="${i}" aria-label="무게"><span class="u">kg</span>` : ''}
+      <input type="number" inputmode="numeric" value="${x.r}" data-radd="r" data-i="${i}" aria-label="횟수"><span class="u">${unit}</span>
+      <button class="btn small" data-act="recAddSetDel" data-i="${i}" aria-label="세트 지우기">✕</button></div>`).join('')}
+    <div class="btn-row" style="margin-top:var(--sp-2)"><button class="btn small" data-act="recAddSet">＋ 세트</button><button class="btn small" data-act="recAddClose">취소</button><button class="btn small primary" data-act="recAddSave">저장</button></div>
+  </div>`;
+}
+document.addEventListener('input', e => {
+  const el = e.target.closest('[data-radd]'); if (!el || !S.form.recAdd) return;
+  S.form.recAdd.sets[+el.dataset.i][el.dataset.radd] = el.value;
+});
+async function recAddSave() {
+  const f = S.form.recAdd, ex = EX[f.exId], kg = S.profile.weight;
+  const sets = f.sets.map(x => ({ w: Math.max(0, num(x.w) || 0), r: Math.max(0, Math.round(num(x.r) || 0)) })).filter(x => x.r > 0);
+  if (!sets.length) { toast('횟수를 입력해 주세요'); return; }
+  let date, sessionId, dayKey = null, sessionMin;
+  const minutes = Math.max(1, Math.round(sets.length * 2.5));
+  const any = f.sid ? [...S.strength, ...S.cardio].find(x => x.sessionId === f.sid) : null;
+  if (any) { date = any.date; sessionId = f.sid; dayKey = any.dayKey; sessionMin = any.sessionMin; }
+  else { date = new Date(f.day + 'T12:00:00').toISOString(); sessionId = Date.now(); sessionMin = minutes; }
+  const last = sets[sets.length - 1];
+  const met = Logic.strengthMET(ex, 'ok', last.w).met;
+  const unit = Logic.prescription(ex, S.profile.level, rules()).unit;
+  await DB.put('strength', { date, sessionId, dayKey, sessionMin, exId: ex.id, sets, unit, rating: null, calib: false, minutes, kcal: Math.round(Logic.kcal(met, kg, minutes)), net: Math.round(Logic.netKcal(met, kg, minutes)), met, manual: true });
+  // 처음 기록하는 운동이면 다음 목표를 이 기록으로 정함
+  if (!S.next[ex.id]) await DB.put('next', { key: ex.id, weight: Logic.isWeighted(ex) ? last.w : 0, reps: last.r, hardStreak: 0, manual: true, updated: new Date().toISOString() });
+  S.form.recAdd = null;
+  await loadAll(); toast(`${ex.name} 기록을 추가했어요`); rerender();
+}
+
+// =========================================================
+// 인바디 → 체지방 감량 목표·운동 강도 추천
+// =========================================================
+function fatPlanCard(r) {
+  const f = Logic.fatPlan(r, S.profile);
+  if (!f) return `<div class="notice info" style="margin-top:var(--sp-3)">체지방률을 함께 입력하면 <b>체지방을 얼마나 뺄지</b>와 <b>운동 강도</b>를 추천해 드려요.</div>`;
+  const p = S.profile, freq = p.freq;
+  const head = `<div class="card-title" style="margin-top:var(--sp-4)">체지방 감량 추천</div>
+    <div class="kv"><span>지금 체지방</span><span><b>${f.fm}kg</b> (${f.pct}%)</span><span>제지방</span><span>${f.ffm}kg <span class="small muted">근육·뼈·수분</span></span>
+      <span>표준 범위</span><span>${f.range[0]}~${f.range[1]}% (${p.sex === 'female' ? '여성' : '남성'})</span></div>`;
+  if (f.mode === 'keep') return `${head}<div class="notice info">체지방률이 ${f.level === 'low' ? '낮은 편이라 더 빼지 않는 게 좋아요' : '이미 표준 범위 안이에요'}. 감량보다 <b>체중 유지 + 근육 늘리기</b>를 추천해요.
+    <ul style="margin:var(--sp-1) 0 0"><li>근력 운동은 RPE 7~9(2~3회 여유)로 무게를 조금씩 올리세요.</li><li>단백질 하루 <b>${f.protein[0]}~${f.protein[1]}g</b></li></ul></div>
+    ${Math.abs(p.target - p.weight) >= 0.5 ? `<button class="btn" data-act="fatApply" data-mode="keep">체중 유지 목표로 바꾸기</button>` : ''}`;
+  const use = f.stage || { weeks: f.weeks, weight: f.targetW, loss: f.loss, pct: f.mid };
+  const perSession = Math.round(f.activity / freq);
+  const applied = Math.abs(p.target - use.weight) < 0.3 && p.weeks === use.weeks;
+  return `${head}
+    <div class="notice ${f.level === 'high' ? 'warn' : 'info'}" style="margin-bottom:var(--sp-2)">
+      목표 체지방률 <b>${f.mid}%</b>(표준 가운데)까지 근육은 지키고 <b>체지방 약 ${f.loss}kg</b>을 빼면 체중은 약 <b>${f.targetW}kg</b>이 돼요.<br>
+      속도는 주당 체중의 <b>${f.rate}%</b>(약 ${f.weekly}kg)로 약 <b>${f.weeks}주</b> 걸려요.
+      ${f.stage ? `<br>기간이 길어서 <b>1단계 12주 목표</b>부터 추천해요: 체중 <b>${f.stage.weight}kg</b> · 체지방률 약 <b>${f.stage.pct}%</b> (−${f.stage.loss}kg)` : ''}
+    </div>
+    <div class="small bold">이렇게 운동하세요</div>
+    <ul class="small" style="margin-top:var(--sp-1)">
+      <li>하루 부족 칼로리 약 <b>${kc(f.daily)}kcal</b> — 운동 ${rules().exerciseSharePct}% · 식단 ${100 - rules().exerciseSharePct}%로 나눠 매번 운동 목표를 정해요.</li>
+      <li><b>근력</b>: 무게를 줄이지 말고 RPE 7~9(2~3회 여유)로 유지해요. 감량 중 근육을 지키는 가장 중요한 방법이에요.</li>
+      <li><b>유산소</b>: 근력 뒤 최소 <b>${f.cardioMin}분</b>. 걷기를 포함해 주 <b>${f.activity}분</b> 이상 움직이세요 (운동 1회당 약 ${perSession}분).</li>
+      <li><b>단백질</b>: 하루 <b>${f.protein[0]}~${f.protein[1]}g</b> (제지방 1kg당 2.3~3.1g)</li>
+      <li>4주마다 같은 조건에서 인바디를 다시 재 보세요. 골격근량이 줄면 속도를 늦춰요.</li>
+    </ul>
+    ${applied ? '<div class="notice info slim">✓ 지금 이 목표로 운동 계획이 맞춰져 있어요.</div>'
+      : `<button class="btn primary" data-act="fatApply" data-mode="loss">이 목표로 운동 계획 맞추기</button>
+         <p class="xs muted">누르면 목표 체중 ${use.weight}kg · 기간 ${use.weeks}주 · 유산소 최소 ${f.cardioMin}분으로 바뀌어요. (지금: ${fmt(p.target)}kg · ${p.weeks}주)</p>`}
+    <p class="xs muted" style="margin-bottom:0">근거: 감량 속도 주당 체중 0.5~1%(느릴수록 근육 보존, Garthe 2011) · 단백질(Helms 2014, Murphy 2015) · 활동량(ACSM 2009). 참고용이며 진단이 아니에요.</p>`;
+}
+async function fatApply(mode) {
+  const r = latestBody(), f = Logic.fatPlan(r, S.profile), p = S.profile;
+  if (mode === 'keep') { p.target = p.weight; p.weeks = Math.max(4, p.weeks || 12); }
+  else {
+    const use = f.stage || { weeks: f.weeks, weight: f.targetW };
+    if (!confirm(`목표 체중 ${use.weight}kg · 기간 ${use.weeks}주 · 유산소 최소 ${f.cardioMin}분으로 바꿀까요?`)) return;
+    p.target = use.weight; p.weeks = use.weeks;
+    p.rules = Object.assign({}, p.rules); if ((rules().cardioMinMinutes || 0) < f.cardioMin) p.rules.cardioMinMinutes = f.cardioMin;
+    p.fatGoal = { from: r.date, pct: f.stage ? f.stage.pct : f.mid, finalPct: f.mid };
+  }
+  await DB.put('profile', p); toast('운동 계획을 새 목표에 맞췄어요'); rerender();
 }
 
 // 코스에 운동 추가: 그날 부위에 맞는 운동을 먼저 보여 줌
@@ -610,8 +734,9 @@ function calendarCard(sessionList, rowHtml) {
       ${w || b ? `<p class="small" style="margin-top:0">⚖ ${w ? `체중 <b>${fmt(w.kg)}kg</b>` : ''}${b && b.fatPct != null ? ` · 체지방률 <b>${b.fatPct}%</b>` : ''}${b && b.smm != null ? ` · 골격근량 <b>${b.smm}kg</b>` : ''}</p>` : ''}
       ${daySess.length ? daySess.map(x => `<div class="card tight" style="background:var(--surface);margin-bottom:var(--sp-2)">
           <div class="row between small"><b>${Logic.DAYS[x.dayKey] ? Logic.DAYS[x.dayKey].name : '운동'}</b><span class="muted">${x.min}분 · 약 ${kc(x.kcal)}kcal</span></div>
-          <ul class="list small" style="margin-top:var(--sp-2)">${x.rows.map(r => `<li>${recordRow(r, rowHtml)}</li>`).join('')}</ul></div>`).join('')
-        : `<p class="small muted" style="margin:0">${sel > today ? '아직 오지 않은 날이에요.' : '이 날은 운동 기록이 없어요.'}</p>`}
+          <ul class="list small" style="margin-top:var(--sp-2)">${x.rows.map(r => `<li>${recordRow(r, rowHtml)}</li>`).join('')}</ul>
+          ${recAddBox(x.id, null, 'cal')}</div>`).join('')
+        : `<p class="small muted" style="margin:0">${sel > today ? '아직 오지 않은 날이에요.' : '이 날은 운동 기록이 없어요.'}</p>${sel <= today ? recAddBox(null, sel, 'cal') : ''}`}
     </div>`;
   }
   return `<div class="card">
@@ -714,10 +839,10 @@ function recordRow(r, rowHtml) {
   if (e && store === 'strength') {
     const weighted = Logic.isWeighted(ex);
     return `<div class="small bold">${ex.name} 고치기</div>
-      ${e.sets.map((x, i) => `<div class="ctl-row"><span class="label">${i + 1}세트</span><span class="row" style="gap:6px">
-        ${weighted ? `<input type="number" inputmode="decimal" step="any" value="${x.w}" data-rec="w" data-i="${i}" style="width:80px;min-height:40px;font-size:var(--fs-md);text-align:center"><span class="small muted">kg ×</span>` : ''}
-        <input type="number" inputmode="numeric" value="${x.r}" data-rec="r" data-i="${i}" style="width:64px;min-height:40px;font-size:var(--fs-md);text-align:center"><span class="small muted">${r.unit || '회'}</span>
-        <button class="btn small" data-act="recSetDel" data-i="${i}" aria-label="세트 지우기">✕</button></span></div>`).join('')}
+      ${e.sets.map((x, i) => `<div class="set-edit"><span class="lb">${i + 1}세트</span>
+        ${weighted ? `<input type="number" inputmode="decimal" step="any" value="${x.w}" data-rec="w" data-i="${i}" aria-label="무게"><span class="u">kg</span>` : ''}
+        <input type="number" inputmode="numeric" value="${x.r}" data-rec="r" data-i="${i}" aria-label="횟수"><span class="u">${r.unit || '회'}</span>
+        <button class="btn small" data-act="recSetDel" data-i="${i}" aria-label="세트 지우기">✕</button></div>`).join('')}
       <div class="btn-row" style="margin-top:var(--sp-2)"><button class="btn small" data-act="recSetAdd">＋ 세트</button><button class="btn small" data-act="recCancel">취소</button><button class="btn small primary" data-act="recSave">저장</button></div>`;
   }
   if (e && store === 'cardio') {
@@ -761,6 +886,37 @@ function startWorkout() {
   go('workout');
 }
 const curItem = () => S.workout.items[S.workout.idx];
+// 지금까지 나아간 운동 위치(앞 운동을 고치러 가도 기억)
+const frontIdx = () => Math.max(S.workout.far || 0, S.workout.idx);
+const isRevisit = () => !!S.workout.returnPhase || S.workout.idx < (S.workout.far || 0);
+function exListCard() {
+  const w = S.workout, far = frontIdx();
+  return `<div class="card tight" style="margin-top:var(--sp-3)"><div class="card-title">오늘 운동 목록</div>
+    <p class="xs muted" style="margin-top:0">눌러서 앞 운동으로 돌아가 횟수·무게를 고치거나 세트를 더할 수 있어요.</p>
+    ${w.items.map((it, i) => {
+      const ex = EX[it.exId], done = it.sets.filter(x => x.done);
+      const st = i === w.idx ? '<span class="tag primary">지금</span>'
+        : done.length ? `<span class="tag">${done.length}세트 완료</span>`
+        : i < far || (w.returnPhase && i <= far) ? '<span class="tag">건너뜀</span>' : '<span class="small muted">남음</span>';
+      return `<button class="btn" style="margin-top:var(--sp-2);justify-content:space-between" data-act="jumpEx" data-i="${i}" ${i === w.idx ? 'disabled' : ''}>
+        <span style="text-align:left">${i + 1}. ${ex.name}${done.length ? `<br><span class="xs muted">${done.map(x => setLabel(ex, x, it.presc.unit)).join(', ')}</span>` : ''}</span>${st}</button>`;
+    }).join('')}</div>`;
+}
+function jumpEx(i) {
+  const w = S.workout;
+  if (S.rest) endRest(false);
+  w.far = frontIdx();
+  if (w.phase !== 'strength') { w.returnPhase = w.phase; w.phase = 'strength'; }
+  w.idx = i; w.showList = false; w.showAlt = false;
+  const it = curItem(); it.editSet = null;
+  saveDraft(); go('workout'); window.scrollTo(0, 0);
+}
+function backToFront() {
+  const w = S.workout;
+  curItem().editSet = null; w.showList = false; w.showAlt = false;
+  if (w.returnPhase) { w.phase = w.returnPhase; w.returnPhase = null; w.idx = w.far || w.idx; saveDraft(); go(w.phase === 'cardio' ? 'cardio' : 'summary'); return; }
+  w.idx = frontIdx(); saveDraft(); go('workout'); window.scrollTo(0, 0);
+}
 
 RENDER.workout = () => {
   const w = S.workout;
@@ -768,7 +924,9 @@ RENDER.workout = () => {
   if (w.phase === 'cardio') return go('cardio');
   if (w.phase === 'done') return go('summary');
   const d = Logic.DAYS[w.dayKey];
-  const head = `<div class="row between"><span class="eyebrow">${d.name}</span><button class="btn small" data-act="endEarly">운동 끝내기</button></div>`;
+  const head = `<div class="row between"><span class="eyebrow">${d.name}</span><span class="row" style="gap:6px">${w.phase === 'strength' ? `<button class="btn small" data-act="exList">${w.showList ? '목록 닫기' : '☰ 운동 목록'}</button>` : ''}<button class="btn small" data-act="endEarly">운동 끝내기</button></span></div>
+    ${w.phase === 'strength' && w.showList ? exListCard() : ''}
+    ${w.phase === 'strength' && isRevisit() ? `<div class="notice info slim" style="display:flex;justify-content:space-between;align-items:center;gap:8px"><span>앞에서 한 운동을 고치는 중이에요.</span><button class="btn small primary" data-act="backToFront">${w.returnPhase ? (w.returnPhase === 'cardio' ? '유산소로 돌아가기' : '요약으로 돌아가기') : '하던 운동으로'}</button></div>` : ''}`;
 
   if (w.phase === 'warmup') {
     $('#scr-workout').innerHTML = `${head}
@@ -795,7 +953,12 @@ RENDER.workout = () => {
   const rec = S.next[it.exId];
 
   const setRows = it.sets.map((s, i) => {
-    if (s.done) return `<div class="set-row done"><div class="head"><b>${i + 1}세트</b><span>${setLabel(ex, s, unit)} ✓</span></div></div>`;
+    if (s.done && it.editSet === i) return `<div class="set-row current">
+      <div class="head"><b>${i + 1}세트 고치기</b><span><button class="btn small" data-act="doneDel" data-i="${i}">세트 지우기</button> <button class="btn small primary" data-act="editSet" data-i="">완료</button></span></div>
+      ${weighted ? ctlRow(ex.assist ? '보조 무게' : '중량', stepper('doneW', fmt(s.w), 'kg', `data-i="${i}"`, 'inDoneW')) : ''}
+      ${ctlRow(unit === '초' ? '시간' : '횟수', stepper('doneR', s.r, unit, `data-i="${i}" data-step="${it.presc.repStep}"`, 'inDoneR'))}
+    </div>`;
+    if (s.done) return `<div class="set-row done"><div class="head"><b>${i + 1}세트</b><span>${setLabel(ex, s, unit)} ✓ <button class="btn small" data-act="editSet" data-i="${i}" style="margin-left:6px">고치기</button></span></div></div>`;
     if (i !== curSet) return `<div class="set-row"><div class="head"><b>${i + 1}세트</b><span>${setLabel(ex, s, unit)}</span></div></div>`;
     const recTxt = setLabel(ex, { w: it.calib ? ex.start : (rec ? rec.weight : s.w), r: it.calib ? it.presc.lo : (rec ? rec.reps : s.r) }, unit);
     return `<div class="set-row current">
@@ -825,8 +988,10 @@ RENDER.workout = () => {
     <div class="notice danger slim">운동 중 통증이 생기면 즉시 중단하세요.</div>
     ${setRows}
     <div class="btn-row" style="margin-top:var(--sp-3)"><button class="btn" data-act="addSet">＋ 세트 추가</button><button class="btn" data-act="toggleAlt">대체 운동</button></div>
-    ${w.showAlt ? `<div class="card" style="margin-top:var(--sp-3)"><div class="card-title">대체 운동 고르기</div><p class="small muted" style="margin-top:0">고르면 루틴 자체가 바뀌고 다음 번에도 이 운동으로 추천해요. 루틴 화면에서 되돌릴 수 있어요.</p>
-      ${alts.length ? alts.map(a => `<button class="btn" style="margin-top:var(--sp-2);justify-content:space-between" data-act="substitute" data-to="${a}"><span>${EX[a].name}</span><span class="small muted">${EX[a].part}</span></button>`).join('') : '<p class="small muted">오늘 루틴에 없는 대체 운동이 없어요.</p>'}
+    ${w.showAlt ? `<div class="card" style="margin-top:var(--sp-3)"><div class="card-title">대체 운동 고르기</div>
+      <div class="choice"><button class="${w.altKeep !== false ? 'on' : ''}" data-act="altKeep" data-val="1">다음에도 이 운동으로</button><button class="${w.altKeep === false ? 'on' : ''}" data-act="altKeep" data-val="0">오늘만 바꾸기</button></div>
+      <p class="xs muted" style="margin:var(--sp-2) 0 0">${w.altKeep === false ? '오늘만 바뀌고 다음 번엔 원래 운동이 나와요.' : '루틴이 바뀌어 다음 번에도 이 운동으로 추천해요. 루틴 화면에서 되돌릴 수 있어요.'}</p>
+      ${exSearchBox('substitute', '', w.items.map(x => x.exId), alts)}
     </div>` : ''}
     ${it.sets.some(s => s.done) ? '' : '<button class="btn ghost" data-act="skipEx" style="margin-top:var(--sp-2)">이 운동 건너뛰기</button>'}
     ${actionBar(curSet >= 0 ? `<button class="btn success big" data-act="setDone">${curSet + 1}세트 완료</button>` : '<button class="btn primary big" data-act="toEval">평가하기</button>')}`;
@@ -904,16 +1069,19 @@ function endRest(alert) {
 async function substitute(toId) {
   const w = S.workout;
   const it = curItem();
-  const sb = subs();
-  const cur = it.exId;
-  const orig = Object.keys(sb).find(k => sb[k] === cur) || Logic.baseInDay(w.dayKey, cur);
-  if (toId === orig) delete sb[orig]; else sb[orig] = toId;
-  S.routine.subs = sb;
-  await DB.put('routine', S.routine);
+  const keep = w.altKeep !== false;
+  if (keep) {
+    const sb = subs();
+    const cur = it.exId;
+    const orig = Object.keys(sb).find(k => sb[k] === cur) || Logic.baseInDay(w.dayKey, cur);
+    if (toId === orig) delete sb[orig]; else sb[orig] = toId;
+    S.routine.subs = sb;
+    await DB.put('routine', S.routine);
+  }
   w.items[w.idx] = makeItem(toId, it.sets.length);
   w.showAlt = false;
   saveDraft();
-  toast(`다음 번부터 ${EX[toId].name}(으)로 추천해요`);
+  toast(keep ? `다음 번부터 ${EX[toId].name}(으)로 추천해요` : `오늘만 ${EX[toId].name}(으)로 바꿨어요`);
   rerender();
 }
 
@@ -964,15 +1132,16 @@ RENDER.eval = () => {
       ${res.suggestDrop ? `<div class="notice warn">'한계 근접(RPE 9~10)'이 ${R.hardStreakLimit}회 연속이에요. 중량을 ${R.failDropPct}% 줄여 ${wLabel(ex, res.dropTo)}(으)로 하는 것을 제안해요.
         <button class="btn small" style="margin-top:var(--sp-2)" data-act="toggleDrop">${it.applyDrop ? '감소 취소' : `${R.failDropPct}% 줄이기 적용`}</button></div>` : ''}
     </div>` : ''}
-    ${actionBar(`<button class="btn primary big" data-act="evalNext" ${it.rating ? '' : 'disabled'}>${isLast ? '유산소로 넘어가기' : '다음 운동'}</button>`)}`;
+    ${actionBar(`<button class="btn primary big" data-act="evalNext" ${it.rating ? '' : 'disabled'}>${isRevisit() ? '고치기 끝 · 돌아가기' : isLast ? '유산소로 넘어가기' : '다음 운동'}</button>`)}`;
 };
 
 function evalNext() { curItem().result = computeResult(curItem()); advanceItem(); }
 function advanceItem() {
   const w = S.workout;
   w.showAlt = false;
+  if (isRevisit()) return backToFront();
   if (w.idx >= w.items.length - 1) { w.phase = 'cardio'; saveDraft(); go('cardio'); }
-  else { w.idx++; saveDraft(); go('workout'); }
+  else { w.idx++; w.far = w.idx; saveDraft(); go('workout'); }
 }
 
 // =========================================================
@@ -1086,7 +1255,7 @@ RENDER.cardio = () => {
   const inp = (k, label, unit, ph, hint = '') => `<div class="field"><label for="cr-${k}">${label} <span class="muted">(${unit})</span></label>
     <input id="cr-${k}" type="number" inputmode="decimal" step="any" data-cres="${k}" value="${r[k] ?? ''}" placeholder="${ph}">${hint ? `<div class="hint">${hint}</div>` : ''}</div>`;
   $('#scr-cardio').innerHTML = `
-    <div class="row between"><span class="tag primary">유산소 · ${I.name}</span><button class="btn small" data-act="endEarly">운동 끝내기</button></div>
+    <div class="row between"><span class="tag primary">유산소 · ${I.name}</span><span class="row" style="gap:6px"><button class="btn small" data-act="exListFrom">☰ 근력 고치기</button><button class="btn small" data-act="endEarly">운동 끝내기</button></span></div>
     <h1 style="margin-top:var(--sp-3)">${ex.name}</h1>
     <p class="small muted" style="margin-top:-8px">${c.reason}</p>
     <div class="choice wrap2" style="margin-bottom:var(--sp-3)">${I.allowed.map(id => `<button class="${id === c.exId ? 'on' : ''}" data-act="cardioEx" data-val="${id}">${EX[id].name}</button>`).join('')}</div>
@@ -1173,6 +1342,7 @@ RENDER.summary = () => {
         <span class="sub">${r.detail}${r.met && !r.cardio ? ` · MET ${r.met}` : ''}</span></div></li>`).join('')}</ul>
     </div>
     <p class="xs muted">총 소모 = MET × 체중 × 시간. 순소모는 가만히 있을 때보다 운동으로 더 쓴 열량((MET−1) × 체중 × 시간)이에요. 모두 추정치예요.</p>
+    <button class="btn" data-act="exListFrom" style="margin-bottom:var(--sp-2)">☰ 근력 운동 고치기 (횟수·무게·세트 추가)</button>
     <button class="btn danger" data-act="discardSession">저장하지 않고 나가기</button>
     ${actionBar('<button class="btn primary big" data-act="saveSession">저장</button>')}`;
 };
@@ -1245,11 +1415,12 @@ RENDER.records = () => {
     </div>
     ${growthCard()}
     <h2>운동 기록</h2>
-    ${list.length ? list.map(s => `<details class="card" ${S.form.recOpen === s.id ? 'open' : ''}><summary><span>${korDate(s.date)} <span class="small muted">${Logic.DAYS[s.dayKey] ? Logic.DAYS[s.dayKey].name : ''}</span></span></summary>
+    ${list.length ? list.map(s => `<details class="card" ${S.form.recOpen === s.id || (S.form.recAdd && S.form.recAdd.key === 's' + s.id && S.form.recAdd.where === 'list') ? 'open' : ''}><summary><span>${korDate(s.date)} <span class="small muted">${Logic.DAYS[s.dayKey] ? Logic.DAYS[s.dayKey].name : ''}</span></span></summary>
       <div class="grid3" style="margin-bottom:var(--sp-3)"><div class="stat"><div class="label">시간</div><div class="value">${s.min}<small>분</small></div></div>
         <div class="stat"><div class="label">총 소모</div><div class="value">${kc(s.kcal)}<small>kcal</small></div></div>
         <div class="stat"><div class="label">순소모</div><div class="value">${kc(s.net)}<small>kcal</small></div></div></div>
       <ul class="list small">${s.rows.map(r => `<li>${recordRow(r, rowHtml)}</li>`).join('')}</ul>
+      ${recAddBox(s.id, null, 'list')}
       <button class="btn danger small" data-act="recDelSession" data-sid="${s.id}" style="margin-top:var(--sp-3)">이 날 운동 기록 모두 지우기</button></details>`).join('')
       : '<div class="empty">아직 운동 기록이 없어요.<br>홈에서 운동을 시작해 보세요.</div>'}`;
   drawWeightChart('chart-weight', false);
@@ -1498,7 +1669,28 @@ const ACT = {
   addSet: () => { const it = curItem(); const last = it.sets[it.sets.length - 1]; it.sets.push({ w: last.w, r: last.r, done: false }); saveDraft(); rerender(); },
   toEval: () => go('eval'),
   toggleAlt: () => { S.workout.showAlt = !S.workout.showAlt; rerender(); },
-  substitute: el => substitute(el.dataset.to),
+  substitute: el => substitute(el.dataset.id || el.dataset.to),
+  altKeep: el => { S.workout.altKeep = el.dataset.val === '1'; saveDraft(); rerender(); },
+  exList: () => { S.workout.showList = !S.workout.showList; saveDraft(); rerender(); if (S.workout.showList) window.scrollTo(0, 0); },
+  exListFrom: () => { const w = S.workout; w.far = Math.max(w.far || 0, w.items.length - 1); w.returnPhase = w.phase; w.phase = 'strength'; w.showList = true; saveDraft(); go('workout'); window.scrollTo(0, 0); },
+  jumpEx: el => jumpEx(+el.dataset.i),
+  backToFront,
+  editSet: el => { curItem().editSet = el.dataset.i === '' ? null : +el.dataset.i; saveDraft(); rerender(); },
+  doneW: el => { const it = curItem(), x = it.sets[+el.dataset.i]; x.w = Logic.weightStep(EX[it.exId], x.w, +el.dataset.d, rules()); saveDraft(); rerender(); },
+  doneR: el => { const x = curItem().sets[+el.dataset.i]; x.r = Math.max(1, x.r + (+el.dataset.d) * (+el.dataset.step)); saveDraft(); rerender(); },
+  doneDel: el => { const it = curItem(); if (it.sets.length <= 1) { toast('세트가 하나뿐이에요'); return; } if (!confirm(`${+el.dataset.i + 1}세트를 지울까요?`)) return; it.sets.splice(+el.dataset.i, 1); it.editSet = null; saveDraft(); rerender(); },
+  recAddOpen: el => { S.form.recAdd = { key: el.dataset.sid ? 's' + el.dataset.sid : 'd' + el.dataset.day, sid: el.dataset.sid ? +el.dataset.sid : null, day: el.dataset.day || null, where: el.dataset.where, exId: null, sets: [] }; S.form.recEdit = null; rerender(); },
+  recAddClose: () => { S.form.recAdd = null; rerender(); },
+  recAddPick: el => {
+    const f = S.form.recAdd, id = el.dataset.id;
+    if (!id) { f.exId = null; rerender(); return; }
+    const ex = EX[id], n = S.next[id], pr = Logic.prescription(ex, S.profile.level, rules());
+    f.exId = id; f.sets = Array.from({ length: 3 }, () => ({ w: n ? n.weight : ex.start, r: n ? n.reps : pr.lo })); rerender();
+  },
+  recAddSet: () => { const f = S.form.recAdd; const last = f.sets[f.sets.length - 1] || { w: EX[f.exId].start, r: 10 }; f.sets.push(Object.assign({}, last)); rerender(); },
+  recAddSetDel: el => { const f = S.form.recAdd; if (f.sets.length <= 1) return; f.sets.splice(+el.dataset.i, 1); rerender(); },
+  recAddSave: () => recAddSave(),
+  fatApply: el => fatApply(el.dataset.mode),
   skipEx: () => { if (confirm('이 운동을 건너뛸까요?')) advanceItem(); },
   endEarly: () => {
     if (!confirm('운동을 여기서 끝내고 요약으로 갈까요?')) return;
@@ -1579,6 +1771,8 @@ document.addEventListener('click', e => {
 const INPUT = {
   inSetW: (el, v) => setSetValue('w', +el.dataset.i, v),
   inSetR: (el, v) => setSetValue('r', +el.dataset.i, v),
+  inDoneW: (el, v) => { curItem().sets[+el.dataset.i].w = Math.max(0, Math.round(v * 10) / 10); saveDraft(); rerender(); },
+  inDoneR: (el, v) => { curItem().sets[+el.dataset.i].r = Math.max(1, Math.round(v)); saveDraft(); rerender(); },
   inNextW: (el, v) => { const it = curItem(); const r = computeResult(it); it.override = { weight: Math.max(0, Math.round(v * 10) / 10), reps: r.reps }; saveDraft(); rerender(); },
   inNextR: (el, v) => { const it = curItem(); const r = computeResult(it); it.override = { weight: r.weight, reps: Math.max(1, Math.round(v)) }; saveDraft(); rerender(); },
   inRtW: (el, v) => { S.form.rtEdit.w = Math.max(0, Math.round(v * 10) / 10); rerender(); },

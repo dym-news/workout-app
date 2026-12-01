@@ -571,6 +571,43 @@ const Logic = (() => {
     weight: ['체중', 'kg'], fatPct: ['체지방률', '%'], smm: ['골격근량', 'kg'], tbw: ['체수분', 'L'],
     ecw: ['세포외수분비', ''], visceral: ['내장지방 레벨', ''], waist: ['허리둘레', 'cm'], whr: ['복부지방률', ''], bmr: ['기초대사량', 'kcal'],
   };
+  // ---------------------------------------------------------
+  // 인바디 → 체지방 감량 목표와 운동 강도 추천
+  //  · 목표 체지방률: InBody 표준(남 10~20% · 여 18~28%)의 가운데(남 15% · 여 23%)
+  //  · 목표 체중 = 제지방량 ÷ (1 − 목표 체지방률)  — 근육을 지키며 지방만 뺀다는 가정
+  //  · 감량 속도: 주당 체중의 0.5~1%. 느릴수록 근육이 잘 지켜짐 (Garthe 2011: 주 0.7%가 1.4%보다 근육 보존 우수)
+  //    비만 범위면 주 1%, 표준보다 조금 높으면 주 0.7% / 표준 범위 안이면 감량 대신 유지·근육 늘리기
+  //  · 단백질: 제지방 1kg당 2.3~3.1g (감량 중 근육 보존, Helms 2014 · Murphy 2015)
+  //  · 활동량: 주 150~250분은 체중 유지·소폭 감량, 250분 이상이 의미 있는 감량 (ACSM 2009)
+  //  · 너무 길면(16주 넘음) 12주 1단계 목표를 먼저 제시
+  function fatPlan(r, p) {
+    if (!r || r.fatPct == null) return null;
+    const male = p.sex !== 'female';
+    const W = r.weight || p.weight, pct = r.fatPct;
+    const fm = W * pct / 100, ffm = W - fm;
+    const lo = male ? 10 : 18, hi = male ? 20 : 28, ob = male ? 25 : 30, mid = male ? 15 : 23;
+    const level = pct >= ob ? 'high' : pct > hi ? 'over' : pct >= lo ? 'good' : 'low';
+    const protein = [Math.round(ffm * 2.3), Math.round(ffm * 3.1)];
+    const base = { level, W: round1(W), pct, fm: round1(fm), ffm: round1(ffm), mid, range: [lo, hi], protein };
+    if (level === 'good' || level === 'low') return Object.assign(base, { mode: 'keep', cardioMin: 15, activity: 150 });
+    const rate = level === 'high' ? 1.0 : 0.7;          // %/주
+    const weekly = W * rate / 100;                                               // kg/주
+    const targetW = ffm / (1 - mid / 100);
+    const loss = W - targetW;
+    const weeks = Math.max(4, Math.ceil(loss / weekly));
+    let stage = null;
+    if (weeks > 16) {
+      const sl = weekly * 12, sw = W - sl;
+      stage = { weeks: 12, weight: round1(sw), loss: round1(sl), pct: round1((fm - sl) / sw * 100) };
+    }
+    return Object.assign(base, {
+      mode: 'loss', rate, weekly: Math.round(weekly * 100) / 100, targetW: round1(targetW), loss: round1(loss), weeks, stage,
+      daily: Math.round(weekly * 7700 / 7),
+      cardioMin: level === 'high' ? 25 : 20,
+      activity: level === 'high' ? 300 : 250,
+    });
+  }
+
   function bodyAssess(r, p, prev) {
     const male = p.sex !== 'female';
     const out = [], advice = new Set();
@@ -655,7 +692,7 @@ const Logic = (() => {
   }
 
   return {
-    BODY_FIELDS, bodyAssess, VARIANTS, HOLIDAYS, weekIndex, variantFor, baseInDay, REGIONS, setsByRegion, weekVolume, rules, bmr, goalCheck, DAYS, cycle, splitNote, weekPlan, dayExercises, isLowerDay,
+    BODY_FIELDS, bodyAssess, fatPlan, VARIANTS, HOLIDAYS, weekIndex, variantFor, baseInDay, REGIONS, setsByRegion, weekVolume, rules, bmr, goalCheck, DAYS, cycle, splitNote, weekPlan, dayExercises, isLowerDay,
     prescription, increment, weightStep, isWeighted, dropWeight, nextRec, calibrated, estMinutes,
     CARDIO_INT, cardioIntensity, cardioDefaults, cardioMinutes, cardioNext, hrRange, sessionPlan,
     MET_CODES, strengthMET, cardioMET, acsmTreadmill, acsmBike, WARMUP, kcal, netKcal,
