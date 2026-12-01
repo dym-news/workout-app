@@ -105,6 +105,18 @@ const Logic = (() => {
   // 인터벌 20분 = 2분 준비 + (빠르게 30초 + 천천히 90초)×8 + 2분 정리 → 천천히 16분, 빠르게 4분
   const intervalAvg = (fast, easy) => round1((16 * easy + 4 * fast) / 20);
 
+  // 계단 오르기(천국의 계단): 층수로 MET 계산
+  //  ACSM 수직 이동 공식 VO2 = 3.5 + 1.8 × 수직 속도(m/분) — 손잡이를 가볍게 잡는다고 보고 수평 성분은 뺌
+  //  1층 = 계단 약 16칸 × 20cm ≈ 3.2m → MET = 1 + 1.8 × 3.2 × 분당 층수 ÷ 3.5 ≈ 1 + 1.65 × 분당 층수
+  //  예) 분당 4.4층(약 70칸) ≈ 8.2 MET — 기계가 보여 주는 METs와 비슷한 범위
+  const STAIR_FLOOR_M = 3.2;
+  function stairMET(floorsPerMin) {
+    return { met: round1(1 + 1.8 * STAIR_FLOOR_M * floorsPerMin / 3.5), src: `층수로 계산 (분당 ${round1(floorsPerMin)}층 · ACSM 수직 이동 공식)` };
+  }
+  // 강도별 목표 METs (기계 화면의 METs를 속도 기준으로 씀) → 분당 층수로 바꿔 안내
+  const STAIR_TARGET = { low: [6, 7], mid: [8.5, 9.5], high: [10, 12] };
+  const stairFpm = met => round1((met - 1) * 3.5 / (1.8 * STAIR_FLOOR_M));
+
   function cardioMET(exId, intensity, set = {}, kg = 70) {
     const s = set || {};
     if (exId === 'treadmill') return acsmTreadmill(s.speed || 5.5, s.incline || 0);
@@ -696,7 +708,7 @@ const Logic = (() => {
   }
 
   return {
-    BODY_FIELDS, bodyAssess, fatPlan, VARIANTS, HOLIDAYS, weekIndex, variantFor, baseInDay, REGIONS, setsByRegion, weekVolume, rules, bmr, goalCheck, DAYS, cycle, splitNote, weekPlan, dayExercises, isLowerDay,
+    BODY_FIELDS, bodyAssess, fatPlan, stairMET, STAIR_TARGET, stairFpm, VARIANTS, HOLIDAYS, weekIndex, variantFor, baseInDay, REGIONS, setsByRegion, weekVolume, rules, bmr, goalCheck, DAYS, cycle, splitNote, weekPlan, dayExercises, isLowerDay,
     prescription, increment, weightStep, isWeighted, dropWeight, nextRec, calibrated, estMinutes,
     CARDIO_INT, cardioIntensity, cardioDefaults, cardioMinutes, cardioNext, hrRange, sessionPlan,
     MET_CODES, strengthMET, cardioMET, acsmTreadmill, acsmBike, WARMUP, kcal, netKcal,

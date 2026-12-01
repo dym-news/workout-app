@@ -1,10 +1,10 @@
 /* 인터넷 없이도 열리게 하는 파일 (서비스 워커)
    앱 파일을 고친 뒤에는 아래 VERSION 숫자를 하나 올리면 휴대폰에 새 버전이 반영됩니다. */
-const VERSION = 'v12';
+const VERSION = 'v13';
 const CACHE = 'workout-app-' + VERSION;
 const FILES = [
   './', './index.html', './css/design.css',
-  './js/db.js', './js/exercises.js', './js/figures.js', './js/muscles.js', './js/logic.js', './js/app.js',
+  './js/db.js', './js/exercises.js', './js/figures.js', './js/muscles.js', './js/logic.js', './js/foods.js', './js/app.js',
   './manifest.webmanifest', './icons/icon.svg', './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png',
   'https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js',
 ];

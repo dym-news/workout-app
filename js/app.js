@@ -138,6 +138,7 @@ async function loadAll() {
   S.cardio = await DB.all('cardio');
   S.weights = (await DB.all('weight')).sort((a, b) => a.date.localeCompare(b.date));
   S.body = (await DB.all('body')).sort((a, b) => a.date.localeCompare(b.date));
+  S.food = (await DB.all('food')).sort((a, b) => a.date.localeCompare(b.date));
 }
 function saveDraft() { try { if (S.workout) localStorage.setItem('workout-draft', JSON.stringify(S.workout)); else localStorage.removeItem('workout-draft'); } catch (e) { /* 저장 불가 */ } }
 function loadDraft() { try { const d = localStorage.getItem('workout-draft'); return d ? JSON.parse(d) : null; } catch (e) { return null; } }
@@ -194,7 +195,7 @@ function kcalBar(parts, target) {
 // =========================================================
 // 화면 이동
 // =========================================================
-const TAB_SCREENS = ['home', 'routine', 'records', 'settings'];
+const TAB_SCREENS = ['home', 'routine', 'food', 'records', 'settings'];
 function go(name) {
   document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
   $('#scr-' + name).classList.add('active');
@@ -359,6 +360,7 @@ RENDER.home = () => {
       ${t.shortfall > 0 ? `<div class="notice warn slim">시간 안에 약 ${kc(t.shortfall)}kcal가 부족해요. 운동 시간을 늘리거나 식단에서 조금 더 줄이면 돼요.</div>` : ''}
       ${g.direction === 'loss' ? `<p class="xs muted" style="margin-bottom:0">하루 섭취 참고 약 ${kc(g.intake)}kcal · 줄일 열량 중 ${rules().exerciseSharePct}%를 운동이 맡아요.</p>` : ''}
     </div>
+    ${foodMini()}
     <div class="card">
       <div class="card-title">이번 주 <span class="side">${done} / ${p.freq}회</span></div>
       ${weekStrip()}
@@ -1170,7 +1172,8 @@ function initCardio() {
   let { intensity, reason } = Logic.cardioIntensity(p, w.dayKey, g.direction, intervalsThisWeek());
   if (intensity === 'high' && fitMin < 20) { intensity = 'low'; reason = '시간이 부족해 인터벌 대신 저강도로 해요'; }
   const doneNet = doneNetSoFar();
-  w.cardio = { intensity, reason, exId: Logic.CARDIO_INT[intensity].ex, fitMin, doneNet: Math.round(doneNet), needNet: w.targetNet ? Math.max(0, Math.round(w.targetNet - doneNet)) : 0, elapsedMs: 0, runStart: null, finished: false, rating: null, force: false, lastPhase: null, goalAlerted: false, manualMin: false };
+  const prefEx = p.cardioPref && Logic.CARDIO_INT[intensity].allowed.includes(p.cardioPref) ? p.cardioPref : Logic.CARDIO_INT[intensity].ex;
+  w.cardio = { intensity, reason, exId: prefEx, fitMin, doneNet: Math.round(doneNet), needNet: w.targetNet ? Math.max(0, Math.round(w.targetNet - doneNet)) : 0, elapsedMs: 0, runStart: null, finished: false, rating: null, force: false, lastPhase: null, goalAlerted: false, manualMin: false };
   loadCardioSettings();
   saveDraft();
 }
@@ -1217,14 +1220,18 @@ function cardioResult(c) {
   const kg = S.profile.weight, ex = EX[c.exId], r = c.res || {};
   const min = cardioMinutesDone(c), km = num(r.km), incline = ex.ctl === 'speed' ? (num(r.incline) ?? c.set.incline ?? 0) : null, kcalM = num(r.kcal);
   const avg = km && min ? Math.round(km / (min / 60) * 10) / 10 : null;
-  const m = ex.ctl === 'speed' && avg ? Logic.acsmTreadmill(avg, incline || 0) : Logic.cardioMET(c.exId, c.intensity, c.set, kg);
+  const st = c.exId === 'stair', metsM = st ? num(r.mets) : null, floors = st ? num(r.floors) : null, level = st ? num(r.level) : null;
+  const fpm = floors && min ? Math.round(floors / min * 10) / 10 : null;
+  // 계단: 기계 METs를 넣으면 내 체중으로 계산(가장 정확) → 기계 칼로리 → 층수 → 기본값
+  if (metsM) return { min, km, incline, avg, floors, fpm, level, mets: metsM, kcal: Logic.kcal(metsM, kg, min), net: Logic.netKcal(metsM, kg, min), met: metsM, src: `기계 METs ${metsM} × 내 체중` };
+  const m = ex.ctl === 'speed' && avg ? Logic.acsmTreadmill(avg, incline || 0) : fpm ? Logic.stairMET(fpm) : Logic.cardioMET(c.exId, c.intensity, c.set, kg);
   const kcal = kcalM || Logic.kcal(m.met, kg, min);
   const net = kcalM ? Math.max(0, kcalM - kg * min / 60) : Logic.netKcal(m.met, kg, min);
-  return { min, km, incline, avg, kcal, net, met: m.met, src: kcalM ? '기계 표시값' : `계산값 (MET ${m.met})` };
+  return { min, km, incline, avg, floors, fpm, level, kcal, net, met: m.met, src: kcalM ? '기계 표시값' : fpm ? `층수로 계산 (MET ${m.met})` : `계산값 (MET ${m.met})` };
 }
 function cardioCalcText(c) {
   const r = cardioResult(c);
-  return `${r.avg ? `평균 속도 <b>시속 ${fmt(r.avg)}km</b> · ` : ''}${r.min}분 · 칼로리 <b>약 ${kc(r.kcal)}kcal</b> <span class="muted">(${r.src})</span>${EX[c.exId].ctl === 'speed' && (r.incline || 0) > 15 ? '<br><span style="color:var(--danger)">경사가 너무 커요. 트레드밀 경사는 보통 0~15%예요 (예: 4.0 → 4).</span>' : ''}`;
+  return `${r.avg ? `평균 속도 <b>시속 ${fmt(r.avg)}km</b> · ` : ''}${r.fpm ? `분당 <b>${fmt(r.fpm)}층</b> · ` : ''}${r.min}분 · 칼로리 <b>약 ${kc(r.kcal)}kcal</b> <span class="muted">(${r.src})</span>${EX[c.exId].ctl === 'speed' && (r.incline || 0) > 15 ? '<br><span style="color:var(--danger)">경사가 너무 커요. 트레드밀 경사는 보통 0~15%예요 (예: 4.0 → 4).</span>' : ''}`;
 }
 
 RENDER.cardio = () => {
@@ -1266,6 +1273,7 @@ RENDER.cardio = () => {
         <span>시간</span><span>${c.intensity === 'high' ? '20분 (인터벌)' : `약 ${c.minutes}분`}</span>
         <span>설정</span><span>${cardioSetText(ex, c.set, c.intensity)}</span>
         <span>목표 심박수</span><span>${hr.hr[0]}~${hr.hr[1]}회/분</span>
+        ${c.exId === 'stair' ? (() => { const t = Logic.STAIR_TARGET[c.intensity] || Logic.STAIR_TARGET.low; return `<span>속도 기준</span><span>기계 METs <b>${t[0]}~${t[1]}</b> (분당 약 ${Logic.stairFpm(t[0])}~${Logic.stairFpm(t[1])}층)</span>`; })() : ''}
         <span>예상 순소모</span><span>약 ${kc(estNet)}kcal</span>
       </div>
       <p class="xs muted" style="margin-bottom:0">느낌: ${I.feel} · 최대 심박수 약 ${hr.maxHR}회/분의 ${I.hr[0]}~${I.hr[1]}%${g.direction === 'loss' && c.needNet > 0 ? ` · 오늘 목표까지 남은 열량 약 ${kc(c.needNet)}kcal` : ''}</p>
@@ -1285,9 +1293,11 @@ RENDER.cardio = () => {
       <p class="small muted" style="margin-top:0">끝나면 기계 화면에 나온 값을 넣어 주세요. 평균 속도와 칼로리는 자동으로 계산돼요.</p>
       <div class="grid2">
         ${inp('min', '시간', '분', c.intensity === 'high' ? '20' : String(c.minutes))}
-        ${inp('km', '거리', 'km', '예: 2.5')}
+        ${c.exId === 'stair' ? `${inp('level', '평균 레벨', '단계', String(c.set.level || ''))}
+        ${inp('floors', '층수', '층', '예: 80')}
+        ${inp('mets', '평균 METs', 'MET', '예: 8.6', '기계에 나오면 넣으세요. 내 체중으로 칼로리를 계산해요 (가장 정확)')}` : inp('km', '거리', 'km', '예: 2.5')}
         ${isTm ? inp('incline', '경사', '%', String(c.set.incline ?? 0)) : ''}
-        ${inp('kcal', '칼로리', 'kcal', '기계 표시값', '모르면 비워 두세요')}
+        ${inp('kcal', '칼로리', 'kcal', '기계 표시값', c.exId === 'stair' ? '기계에 내 체중을 넣었을 때만 정확해요. METs가 있으면 비워 둬도 돼요' : '모르면 비워 두세요')}
       </div>
       <div class="notice info slim" id="c-calc">${cardioCalcText(c)}</div>
     </div>
@@ -1366,7 +1376,8 @@ async function saveSession() {
   if (c && c.finished && cr) {
     const ex = EX[c.exId];
     const x = cr.res;
-    await DB.put('cardio', Object.assign({}, base, { exId: c.exId, intensity: c.intensity, minutes: x.min, km: x.km, avgSpeed: x.avg, incline: x.incline, kcalSource: x.src, set: c.set, rating: c.rating, kcal: Math.round(x.kcal), net: Math.round(x.net), met: x.met }));
+    if (S.profile.cardioPref !== c.exId) { S.profile.cardioPref = c.exId; await DB.put('profile', S.profile); }   // 다음에도 이 기구로 추천
+    await DB.put('cardio', Object.assign({}, base, { exId: c.exId, intensity: c.intensity, minutes: x.min, km: x.km, avgSpeed: x.avg, incline: x.incline, floors: x.floors, floorsPerMin: x.fpm, level: x.level, mets: x.mets, kcalSource: x.src, set: c.set, rating: c.rating, kcal: Math.round(x.kcal), net: Math.round(x.net), met: x.met }));
     if (c.rating) {
       const res = Logic.cardioNext(ex, c.intensity, Object.assign({ minutes: x.min }, c.set), c.rating, goal().direction === 'loss');
       const { minutes, ...set } = res.next;
@@ -1398,7 +1409,7 @@ RENDER.records = () => {
     if (r.warmup) return `<div class="item"><span class="title">준비운동</span><span class="side">${r.minutes}분</span></div>`;
     const ex = EX[r.exId];
     if (!ex) return r.exId;
-    if (ex.cardio) return `<div class="item"><span class="title">${ex.name}</span><span class="side">${r.minutes}분${r.km ? `<br>${fmt(r.km)}km` : ''}</span><span class="sub">${Logic.CARDIO_INT[r.intensity].name}${r.avgSpeed ? ` · 평균 시속 ${fmt(r.avgSpeed)}km` : ''}${r.incline ? ` · 경사 ${fmt(r.incline)}%` : ''}${r.rating ? ' · ' + RATINGS[r.rating] : ''}</span></div>`;
+    if (ex.cardio) return `<div class="item"><span class="title">${ex.name}</span><span class="side">${r.minutes}분${r.km ? `<br>${fmt(r.km)}km` : ''}${r.floors ? `<br>${r.floors}층` : ''}</span><span class="sub">${Logic.CARDIO_INT[r.intensity].name}${r.avgSpeed ? ` · 평균 시속 ${fmt(r.avgSpeed)}km` : ''}${r.level ? ` · 레벨 ${r.level}` : ''}${r.mets ? ` · METs ${r.mets}` : ''}${r.floorsPerMin ? ` · 분당 ${fmt(r.floorsPerMin)}층` : ''}${r.incline ? ` · 경사 ${fmt(r.incline)}%` : ''}${r.rating ? ' · ' + RATINGS[r.rating] : ''}</span></div>`;
     return `<div class="item"><span class="title">${ex.name} ${r.calib ? '<span class="tag">기준 찾기</span>' : ''}</span><span class="side">${r.rating ? RATINGS[r.rating] : ''}</span>
       <span class="sub">${r.sets.map(s => setLabel(ex, s, r.unit || '회')).join(', ')}</span></div>`;
   };
@@ -1692,6 +1703,16 @@ const ACT = {
   recAddSetDel: el => { const f = S.form.recAdd; if (f.sets.length <= 1) return; f.sets.splice(+el.dataset.i, 1); rerender(); },
   recAddSave: () => recAddSave(),
   fatApply: el => fatApply(el.dataset.mode),
+  foodAdd: el => { const f = FOODS.find(x => x.id === el.dataset.id); toast(`${f.name} 넣었어요`); foodPush({ name: f.name, unit: f.unit, kcal: f.kcal, p: f.p }); },
+  foodQuick: el => { toast(`${el.dataset.name} 넣었어요`); foodPush({ name: el.dataset.name, kcal: +el.dataset.kcal, p: +el.dataset.p }); },
+  foodCustom: () => {
+    const name = ($('#fc-name').value || '').trim(), k = num($('#fc-kcal').value), p = num($('#fc-p').value) || 0;
+    if (!name || k == null) { toast('음식 이름과 칼로리를 넣어 주세요'); return; }
+    S.form.foodCustom = false; foodPush({ name, kcal: Math.round(k), p });
+  },
+  foodQ: el => foodSave(items => { const x = items[+el.dataset.i]; x.q = Math.max(0.5, Math.round(((x.q || 1) + (+el.dataset.d)) * 10) / 10); }),
+  foodDel: el => foodSave(items => { items.splice(+el.dataset.i, 1); }),
+  foodMove: el => { const d = +el.dataset.d; if (!d) S.form.foodDate = null; else { const t = new Date((S.form.foodDate || ymd()) + 'T12:00:00'); t.setDate(t.getDate() + d); const k = ymd(t); S.form.foodDate = k >= ymd() ? null : k; } S.form.foodTime = nowHM(); rerender(); },
   skipEx: () => { if (confirm('이 운동을 건너뛸까요?')) advanceItem(); },
   endEarly: () => {
     if (!confirm('운동을 여기서 끝내고 요약으로 갈까요?')) return;
@@ -1723,6 +1744,7 @@ const ACT = {
     if (!typed && cardioElapsed(c) < 60) { toast('운동한 시간(분)을 입력해 주세요'); const f = $('#cr-min'); if (f) f.focus(); return; }
     const r = cardioResult(c);
     if (EX[c.exId].ctl === 'speed') { if (r.avg) c.set.speed = r.avg; if (r.incline != null) c.set.incline = r.incline; }
+    if (c.exId === 'stair' && r.level) c.set.level = r.level;
     c.rating = c.rating || 'ok';
     c.finished = true; S.workout.phase = 'done'; saveDraft(); go('summary');
   },
@@ -1761,7 +1783,7 @@ const ACT = {
 
 document.addEventListener('click', e => {
   const tab = e.target.closest('[data-tab]');
-  if (tab) { go(tab.dataset.tab); return; }
+  if (tab) { if (tab.dataset.tab === 'food') S.form.foodTime = nowHM(); go(tab.dataset.tab); return; }
   const el = e.target.closest('[data-act]');
   if (!el || el.disabled) return;
   const fn = ACT[el.dataset.act];
@@ -1801,6 +1823,7 @@ document.addEventListener('input', e => {
 });
 document.addEventListener('focusin', e => { if (e.target.classList && e.target.classList.contains('val-input')) e.target.select(); });
 
+setInterval(() => { if (S.screen === 'food' && !document.querySelector('#scr-food input:focus')) rerender(); }, 60000);
 // 타이머 화면 갱신 (0.25초마다)
 setInterval(() => {
   if (S.rest) {
@@ -1825,6 +1848,125 @@ setInterval(() => {
     if (!c.goalAlerted && el >= c.minutes * 60) { c.goalAlerted = true; strongAlert('목표 시간 완료!', '유산소 끝 버튼을 눌러 평가해 주세요'); saveDraft(); }
   }
 }, 250);
+
+// =========================================================
+// 식단: 먹은 것 대략 입력 → 하루 칼로리·단백질, 공복 시간
+// =========================================================
+const nowHM = () => { const d = new Date(); return `${pad2(d.getHours())}:${pad2(d.getMinutes())}`; };
+const foodDay = date => (S.food || []).find(f => f.date === date) || { date, items: [] };
+const itemKcal = x => Math.round(x.kcal * (x.q || 1));
+const dayKcal = date => foodDay(date).items.reduce((a, x) => a + itemKcal(x), 0);
+const dayProtein = date => Math.round(foodDay(date).items.reduce((a, x) => a + (x.p || 0) * (x.q || 1), 0));
+// 모든 식사 시각(시간순)
+function mealTimes() {
+  const out = [];
+  (S.food || []).forEach(f => f.items.forEach(x => out.push(new Date(`${f.date}T${x.t}:00`).getTime())));
+  return [...new Set(out)].sort((a, b) => a - b);
+}
+const hm = ms => { const m = Math.max(0, Math.round(ms / 60000)); return `${Math.floor(m / 60)}시간${m % 60 ? ` ${m % 60}분` : ''}`; };
+// 고른 날의 공복: 전날 마지막 식사 → 이날 첫 식사
+function fastInfo(date) {
+  const ts = mealTimes(), d0 = new Date(date + 'T00:00:00').getTime(), d1 = d0 + 86400000;
+  const first = ts.find(t => t >= d0 && t < d1);
+  const before = [...ts].reverse().find(t => t < (first || d0));
+  const last = ts.length ? ts[ts.length - 1] : null;
+  return { first, before, gap: first && before ? first - before : null, last };
+}
+function foodTargets() {
+  const g = goal();
+  const body = latestBody(), f = body ? Logic.fatPlan(body, S.profile) : null;
+  return { intake: g.intake, maintain: g.maintain, protein: f ? Math.round(f.protein[0] / 10) * 10 : Math.round(S.profile.weight * 1.6) };
+}
+function foodStatus(k, T) {
+  if (k <= T.intake) return { lv: 'good', t: `목표까지 ${kc(T.intake - k)}kcal 남았어요` };
+  if (k <= T.maintain) return { lv: 'caution', t: `목표보다 ${kc(k - T.intake)}kcal 많아요 · 살은 안 쪄도 감량이 느려져요` };
+  return { lv: 'bad', t: `유지 칼로리보다 ${kc(k - T.maintain)}kcal 많아요 · 이대로면 살이 찌는 쪽이에요` };
+}
+// 홈에 보이는 작은 식단 카드
+function foodMini() {
+  const today = ymd(), k = dayKcal(today), T = foodTargets(), st = foodStatus(k, T), fi = fastInfo(today);
+  const fasting = fi.last && fi.last <= Date.now() ? Date.now() - fi.last : null;
+  return `<div class="card"><div class="card-title">오늘 식단 <button class="btn small" data-tab="food">＋ 먹은 것 넣기</button></div>
+    <div class="kv"><span>먹은 칼로리</span><span><b class="lv-${st.lv}">${kc(k)}</b> / 목표 ${kc(T.intake)}kcal</span>
+      ${fasting != null && fasting > 3600000 ? `<span>지금 공복</span><span><b>${hm(fasting)}</b>째</span>` : ''}
+      ${fi.gap ? `<span>어젯밤~오늘 첫 끼</span><span>${hm(fi.gap)} 공복</span>` : ''}</div></div>`;
+}
+RENDER.food = () => {
+  const date = S.form.foodDate || ymd();
+  const day = foodDay(date), k = dayKcal(date), pr = dayProtein(date), T = foodTargets(), st = foodStatus(k, T), fi = fastInfo(date);
+  const isToday = date === ymd();
+  const max = Math.max(T.maintain + 300, k);
+  const pct = v => Math.min(100, v / max * 100);
+  if (!S.form.foodTime) S.form.foodTime = nowHM();
+  const groups = {};
+  day.items.forEach((x, i) => { (groups[x.t] = groups[x.t] || []).push(Object.assign({ i }, x)); });
+  const times = Object.keys(groups).sort();
+  // 최근 먹은 음식 (빠른 추가)
+  const recent = []; [...(S.food || [])].reverse().forEach(f => [...f.items].reverse().forEach(x => { if (!recent.some(r => r.name === x.name) && recent.length < 8) recent.push(x); }));
+  const fasting = isToday && fi.last && fi.last <= Date.now() ? Date.now() - fi.last : null;
+  const lastT = fi.last ? new Date(fi.last) : null;
+  $('#scr-food').innerHTML = `
+    <div class="eyebrow">식단</div>
+    <div class="row between"><h1 style="margin:0">${isToday ? '오늘' : korDate(new Date(date + 'T00:00:00'))} 먹은 것</h1>
+      <span class="row" style="gap:6px"><button class="btn small" data-act="foodMove" data-d="-1" aria-label="전날">◀</button>${isToday ? '' : '<button class="btn small" data-act="foodMove" data-d="0">오늘</button>'}<button class="btn small" data-act="foodMove" data-d="1" aria-label="다음 날" ${isToday ? 'disabled' : ''}>▶</button></span></div>
+    <div class="card" style="margin-top:var(--sp-3)">
+      <div class="row between"><span class="small muted">먹은 칼로리 (대략)</span><b style="font-size:var(--fs-xl)" class="lv-${st.lv}">${kc(k)}<small class="small muted"> kcal</small></b></div>
+      <div class="food-bar"><span class="fill ${st.lv}" style="width:${pct(k)}%"></span>
+        <i class="mk" style="left:${pct(T.intake)}%"></i><i class="mk" style="left:${pct(T.maintain)}%"></i></div>
+      <div class="row between xs muted"><span>0</span><span>목표 ${kc(T.intake)}</span><span>유지 ${kc(T.maintain)}</span></div>
+      <div class="notice ${st.lv === 'good' ? 'info' : st.lv === 'caution' ? 'warn' : 'danger'} slim">${st.t}</div>
+      <div class="kv"><span>단백질</span><span><b class="${pr >= T.protein ? 'lv-good' : ''}">${pr}g</b> / ${T.protein}g 이상</span>
+        <span>1,700 / 2,000</span><span>${k > 2000 ? '<b class="lv-bad">2,000 넘음</b>' : k > 1700 ? '<b class="lv-caution">1,700 넘음</b> · 2,000 안 넘음' : '1,700 안 넘음'}</span></div>
+    </div>
+    <div class="card">
+      <div class="card-title">공복 시간</div>
+      <div class="kv">
+        ${fasting != null ? `<span>지금 공복</span><span><b style="color:var(--primary)">${hm(fasting)}</b>째 <span class="xs muted">(마지막 ${korDate(lastT).split(' (')[0]} ${pad2(lastT.getHours())}:${pad2(lastT.getMinutes())})</span></span>
+          <span>16시간 되는 때</span><span>${(() => { const t = new Date(fi.last + 16 * 3600000); return `${t.getDate() !== new Date().getDate() ? '내일 ' : ''}${pad2(t.getHours())}:${pad2(t.getMinutes())}`; })()}</span>` : ''}
+        <span>${isToday ? '어젯밤 → 오늘' : '전날 → 이날'} 첫 끼</span><span>${fi.gap ? `<b>${hm(fi.gap)}</b> 공복` : '첫 끼를 넣으면 계산돼요'}</span>
+      </div>
+      <p class="xs muted" style="margin-bottom:0">마지막으로 먹은 시각부터 다음 첫 끼까지를 세요. 공복 시간보다 하루 총 칼로리가 감량에 더 중요해요.</p>
+    </div>
+    <div class="card">
+      <div class="card-title">먹은 것 넣기</div>
+      <div class="field" style="margin-bottom:var(--sp-2)"><label for="food-time">먹은 시각</label><input type="time" id="food-time" value="${S.form.foodTime}" data-foodtime></div>
+      ${recent.length ? `<div class="small bold">최근 먹은 것</div><div class="chips">${recent.map(x => `<button class="chip" data-act="foodQuick" data-name="${x.name}" data-kcal="${x.kcal}" data-p="${x.p || 0}">${x.name} <span class="muted">${kc(x.kcal)}</span></button>`).join('')}</div>` : ''}
+      <input type="search" class="food-search" placeholder="🔍 음식 검색 (예: 김치찌개, 닭가슴살, 라떼)" aria-label="음식 검색" style="margin-top:var(--sp-3)">
+      <div class="food-res"></div>
+      <details style="margin-top:var(--sp-3)"><summary class="small">분류별로 보기</summary>
+        ${[...new Set(FOODS.map(f => f.cat))].map(c => `<div class="small bold" style="margin-top:var(--sp-3)">${c}</div><div class="chips">${FOODS.filter(f => f.cat === c).map(f => `<button class="chip" data-act="foodAdd" data-id="${f.id}">${f.name} <span class="muted">${f.kcal}</span></button>`).join('')}</div>`).join('')}
+      </details>
+      <details style="margin-top:var(--sp-3)" ${S.form.foodCustom ? 'open' : ''}><summary class="small">목록에 없으면 직접 입력</summary>
+        <div class="grid2" style="margin-top:var(--sp-2)"><div class="field"><label for="fc-name">음식 이름</label><input type="text" id="fc-name" placeholder="예: 엄마표 잡채"></div>
+          <div class="field"><label for="fc-kcal">칼로리 <span class="muted">(kcal)</span></label><input type="number" inputmode="numeric" id="fc-kcal" placeholder="예: 300"></div>
+          <div class="field"><label for="fc-p">단백질 <span class="muted">(g, 몰라도 됨)</span></label><input type="number" inputmode="decimal" id="fc-p" placeholder="0"></div></div>
+        <button class="btn" data-act="foodCustom">넣기</button></details>
+    </div>
+    ${times.length ? times.map(t => `<div class="card tight"><div class="card-title">${t} <span class="side">${kc(groups[t].reduce((a, x) => a + itemKcal(x), 0))}kcal</span></div>
+      ${groups[t].map(x => `<div class="food-row"><span class="nm">${x.name}${x.unit ? ` <span class="xs muted">${x.unit}</span>` : ''}</span>
+        <span class="q"><button class="btn small" data-act="foodQ" data-i="${x.i}" data-d="-0.5" aria-label="줄이기">−</button><b>${fmt(x.q || 1)}</b><button class="btn small" data-act="foodQ" data-i="${x.i}" data-d="0.5" aria-label="늘리기">+</button></span>
+        <span class="kc">${kc(itemKcal(x))}</span><button class="btn small" data-act="foodDel" data-i="${x.i}" aria-label="지우기">✕</button></div>`).join('')}</div>`).join('')
+      : '<div class="empty small">아직 넣은 음식이 없어요. 위에서 검색하거나 골라 넣으세요.</div>'}
+    <p class="xs muted">칼로리는 보통 1인분 기준 대략 값이에요 (식약처 영양성분 DB 등). 많이 먹었으면 ＋로 1.5·2인분으로 바꾸세요. 목표 ${kc(T.intake)}kcal는 감량 목표에서, 유지 ${kc(T.maintain)}kcal는 운동 포함 하루 소모에서 계산했어요.</p>`;
+};
+async function foodSave(fn) {
+  const date = S.form.foodDate || ymd();
+  const day = foodDay(date); const items = day.items.map(x => Object.assign({}, x));
+  fn(items); items.sort((a, b) => a.t.localeCompare(b.t));
+  if (items.length) await DB.put('food', { date, items }); else await DB.del('food', date);
+  await loadAll(); rerender();
+}
+const foodPush = x => foodSave(items => items.push(Object.assign({ t: S.form.foodTime || nowHM(), q: 1 }, x)));
+document.addEventListener('input', e => {
+  const el = e.target;
+  if (el.matches && el.matches('[data-foodtime]')) { S.form.foodTime = el.value; return; }
+  if (!el.classList || !el.classList.contains('food-search')) return;
+  const q = normQ(el.value), res = document.querySelector('.food-res');
+  if (!q) { res.innerHTML = ''; return; }
+  const hit = FOODS.filter(f => normQ(f.name + f.cat).includes(q)).slice(0, 12);
+  res.innerHTML = hit.length ? hit.map(f => `<button class="btn" style="margin-top:var(--sp-2);justify-content:space-between" data-act="foodAdd" data-id="${f.id}"><span>${f.name} <span class="xs muted">${f.unit}</span></span><span class="small muted">${f.kcal}kcal · 단백질 ${f.p}g</span></button>`).join('')
+    : '<p class="small muted" style="margin-top:var(--sp-2)">목록에 없어요. 아래 "직접 입력"으로 넣어 주세요.</p>';
+});
 
 // 홈: 맞춤 운동 플랜 (profile.plan에 저장된 내용)
 function planCard() {
@@ -1898,7 +2040,7 @@ async function fixOnce20261202Plan() {
         '감량 중에도 무게를 줄이지 않는 게 근육을 지키는 핵심이에요'] },
       { t: '🏃 유산소', l: [
         '트레드밀: 시속 6~6.5km, <b>경사 4~8%</b> 빠르게 걷기 (경사는 0~15% 사이 숫자예요)',
-        '천국의 계단: 레벨 3~4 · 숨이 차지만 대화는 되는 정도',
+        '천국의 계단(주로): 기계 화면의 <b>METs 6~7</b>(분당 약 3~3.5층)로 · 숨이 차지만 대화는 되는 정도 · 끝나면 시간·레벨·층수·METs 입력',
         `1회 운동 목표 순소모 약 <b>${kc(g.sessionTarget)}kcal</b> — 앱이 근력·유산소로 나눠 시간을 정해요`] },
       { t: '🍚 식단', l: [
         `하루 섭취 약 <b>${kc(g.intake)}kcal</b> (유지 칼로리 약 ${kc(g.maintain)}kcal에서 하루 약 ${kc(g.dailyDelta)}kcal 덜 먹기)`,
@@ -1910,10 +2052,19 @@ async function fixOnce20261202Plan() {
     ],
     note: `${sd(body.date)} 기록(운동 ${sess}회·인바디)을 분석해 만든 플랜이에요. 트레드밀 경사가 15%를 넘게 들어간 기록은 10으로 나눠 바로잡고 칼로리를 다시 계산했어요. 설정에서 목표를 바꾸면 계획도 따라 바뀌어요.`,
   };
-  p.plan20261202 = true;
+  p.plan20261202 = true; p.cardioPref = 'stair'; p.stairPref1 = true;
   S.form.planOpen = true;
   await DB.put('profile', p);
   await loadAll();
+}
+
+// 1회만: 새 헬스장에서 천국의 계단을 주로 하기로 함 → 유산소 기본 기구를 계단으로, 플랜 문구 갱신
+async function fixOnceStairPref() {
+  const p = S.profile;
+  if (p.stairPref1 || p.createdAt !== '2026-11-19T13:42:10.640Z') return;
+  p.cardioPref = 'stair'; p.stairPref1 = true;
+  if (p.plan) p.plan.sections.forEach(sec => { sec.l = sec.l.map(x => x.startsWith('천국의 계단') ? '천국의 계단(주로): 기계 화면의 <b>METs 6~7</b>(분당 약 3~3.5층)로 · 숨이 차지만 대화는 되는 정도 · 끝나면 시간·레벨·층수·METs 입력' : x); });
+  await DB.put('profile', p);
 }
 
 // 1회만: 2026-12-01에 건너뛰고 따로 한 '레그 스쿼트 머신 15kg × 12·13·15회'를 그날 기록에 넣음 (사용자 요청)
@@ -1956,6 +2107,7 @@ async function fixOnce20261201() {
     if (S.routine.sig !== sig) { S.routine.sig = sig; S.routine.pointer = 0; await DB.put('routine', S.routine); }
     try { await fixOnce20261201(); } catch (e) { /* 다음에 다시 시도 */ }
     try { await fixOnce20261202Plan(); } catch (e) { /* 다음에 다시 시도 */ }
+    try { await fixOnceStairPref(); } catch (e) { /* 다음에 다시 시도 */ }
     S.workout = loadDraft();
     go('home');
   }

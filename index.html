@@ -32,6 +32,8 @@
     <section class="screen" id="scr-summary"></section>
     <!-- 9-1. 기록 -->
     <section class="screen" id="scr-records"></section>
+    <!-- 식단 -->
+    <section class="screen" id="scr-food"></section>
     <!-- 9-2. 설정 -->
     <section class="screen" id="scr-settings"></section>
   </div>
@@ -39,13 +41,15 @@
   <!-- 5. 휴식 타이머 (운동 화면 위에 덮어서 표시) -->
   <div class="overlay" id="ovl-rest"><div class="inner" id="rest-inner"></div></div>
 
-  <!-- 아래 탭 4개 -->
+  <!-- 아래 탭 5개 -->
   <nav class="tabbar" id="tabbar">
     <div class="tabs">
       <button data-tab="home" aria-label="홈">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/><path d="M10 20v-6h4v6"/></svg>홈</button>
       <button data-tab="routine" aria-label="루틴">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="5" width="16" height="16" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/></svg>루틴</button>
+      <button data-tab="food" aria-label="식단">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h18a9 9 0 0 1-18 0z"/><path d="M8 8c0-2 2-2 2-4M13 8c0-2 2-2 2-4"/></svg>식단</button>
       <button data-tab="records" aria-label="기록">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>기록</button>
       <button data-tab="settings" aria-label="설정">
@@ -65,6 +69,7 @@
   <script src="js/figures.js"></script>
   <script src="js/muscles.js"></script>
   <script src="js/logic.js"></script>
+  <script src="js/foods.js"></script>
   <script src="js/app.js"></script>
 </body>
 </html>
