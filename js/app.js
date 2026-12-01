@@ -1825,6 +1825,25 @@ setInterval(() => {
   }
 }, 250);
 
+// 1회만: 2026-12-01에 건너뛰고 따로 한 '레그 스쿼트 머신 15kg × 12·13·15회'를 그날 기록에 넣음 (사용자 요청)
+async function fixOnce20261201() {
+  if (S.profile.fix20261201 || !EX.leg_squat) return;
+  const day = '2026-12-01', want = [12, 13, 15];
+  const same = r => r.sets && r.sets.length === 3 && r.sets.every((x, i) => x.w === 15 && x.r === want[i]);
+  const dayRows = [...S.strength, ...S.cardio].filter(x => dayKeyOf(x.date) === day);
+  if (dayRows.length && !S.strength.some(x => x.exId === 'leg_squat' && dayKeyOf(x.date) === day)) {
+    const typed = S.strength.find(x => dayKeyOf(x.date) === day && same(x) && x.manual);
+    if (typed) { typed.exId = 'leg_squat'; await DB.put('strength', typed); }   // 직접 넣은 스쿼트 기록이 있으면 운동만 바꿈
+    else {
+      const base = dayRows[0], ex = EX.leg_squat, kg = S.profile.weight, met = Logic.strengthMET(ex, 'ok', 15).met;
+      await DB.put('strength', { date: base.date, sessionId: base.sessionId, dayKey: base.dayKey, sessionMin: base.sessionMin, exId: 'leg_squat', sets: want.map(r => ({ w: 15, r })), unit: '회', rating: null, calib: false, minutes: 8, kcal: Math.round(Logic.kcal(met, kg, 8)), net: Math.round(Logic.netKcal(met, kg, 8)), met, manual: true });
+    }
+    if (!S.next.leg_squat) await DB.put('next', { key: 'leg_squat', weight: 15, reps: 15, hardStreak: 0, manual: true, updated: new Date().toISOString() });
+  }
+  if (dayRows.length || Date.now() > new Date(2026, 11, 20).getTime()) { S.profile.fix20261201 = true; await DB.put('profile', S.profile); }
+  await loadAll();
+}
+
 // ---------- 시작 ----------
 (async function boot() {
   try {
@@ -1844,6 +1863,7 @@ setInterval(() => {
     // 분할 구성이 바뀌었으면(앱 업데이트 등) 첫 차례부터
     const sig = currentCycle().join(',');
     if (S.routine.sig !== sig) { S.routine.sig = sig; S.routine.pointer = 0; await DB.put('routine', S.routine); }
+    try { await fixOnce20261201(); } catch (e) { /* 다음에 다시 시도 */ }
     S.workout = loadDraft();
     go('home');
   }

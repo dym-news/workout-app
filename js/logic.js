@@ -235,6 +235,7 @@ const Logic = (() => {
     ['bench', 'db_bench'],                         // 바벨 ↔ 덤벨
     ['incline_db', 'incline_bench'],               // 덤벨 ↔ 바벨
     ['rdl', 'db_rdl'],                             // 바벨 ↔ 덤벨
+    ['hack_squat', 'leg_squat'],                   // 핵 스쿼트 ↔ 레그 스쿼트 머신
     ['leg_curl', 'seated_leg_curl'],               // 누워서 ↔ 앉아서
     ['leg_press', 'incline_leg_press'],            // 앉아서 ↔ 45도
     ['chest_press', 'incline_chest_press'],

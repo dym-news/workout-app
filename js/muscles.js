@@ -69,6 +69,7 @@ const MUSCLE = (() => {
     vbar_pulldown: { main: ['lats'], sub: ['biceps', 'mid_back'], feel: '등 아래쪽 옆구리 근처가 당겨요.' },
     cable_curl: { main: ['biceps'], sub: ['forearm'], feel: '내릴 때도 알통에 힘이 계속 걸려요.' },
     leg_press_calf: { main: ['calves'], sub: [], feel: '종아리가 늘어났다 수축하며 타는 느낌이에요.' },
+    leg_squat: { main: ['quads', 'glutes'], sub: ['hams', 'calves'], feel: '허벅지 앞과 엉덩이가 뻐근해요. 허리 부담이 바벨보다 적어요.' },
     db_bench: { main: ['chest'], sub: ['front_delt', 'triceps'], feel: '가슴이 바벨보다 더 깊게 늘어나요. 양팔 힘 차이도 고르게 맞춰져요.' },
     incline_bench: { main: ['chest'], sub: ['front_delt', 'triceps'], feel: '가슴 윗부분(쇄골 바로 아래)이 뻐근하면 제대로예요.' },
     db_rdl: { main: ['hams', 'glutes'], sub: ['lower_back', 'forearm'], feel: '허벅지 뒤가 쭉 늘어나요. 허리가 아프면 멈추세요.' },

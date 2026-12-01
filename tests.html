@@ -194,7 +194,7 @@
   const strength = EXERCISES.filter(e => !e.cardio);
   const noFig = strength.filter(e => !FIG.has(e.id)).map(e => e.name), noMus = EXERCISES.filter(e => !MUSCLE.MAP[e.id]).map(e => e.name);
   const badAlt = EXERCISES.filter(e => e.alts.some(a => !EX[a])).map(e => e.name);
-  h += `<tr><td>근력 운동 수</td><td>60개 (1차 31 + 추가 18 + 기구 변형 11)</td><td>${strength.length}개</td><td>${mark(strength.length === 60)}</td></tr>`;
+  h += `<tr><td>근력 운동 수</td><td>61개 (1차 31 + 추가 18 + 기구 변형 12)</td><td>${strength.length}개</td><td>${mark(strength.length === 61)}</td></tr>`;
   h += `<tr><td>모든 운동에 그림·근육 그림·대체 운동</td><td>빠진 것 없음</td><td>${[...noFig, ...noMus, ...badAlt].join(', ') || '빠진 것 없음'}</td><td>${mark(!noFig.length && !noMus.length && !badAlt.length)}</td></tr>`;
   [4, 5, 6].forEach(f => {
     const v = Logic.weekVolume(f, 'intermediate', R);
