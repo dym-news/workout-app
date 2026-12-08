@@ -216,7 +216,36 @@ const Logic = (() => {
     U: { name: '상체', parts: '가슴 · 등 · 어깨 · 팔', area: ['upper'], list: ['bench', 'lat_pulldown', 'db_shoulder', 'seated_row', 'overhead_ext', 'barbell_curl'], skipBeginner: [] },
     L: { name: '하체', parts: '허벅지 앞뒤 · 엉덩이 · 종아리', area: ['lower'], list: ['squat', 'rdl', 'leg_press', 'leg_curl', 'standing_calf'], skipBeginner: [] },
     F: { name: '전신', parts: '하체 · 가슴 · 등 · 어깨 · 복부', area: ['upper', 'lower'], list: ['leg_press', 'incline_db', 'one_arm_row', 'side_lateral', 'cable_crunch'], skipBeginner: [] },
+    // 쉬는 날 원할 때만 하는 플랭크 (순환 순서에는 들어가지 않음)
+    PK: { name: '플랭크 (쉬는 날)', parts: '복부(코어)', area: [], list: ['plank'], skipBeginner: [] },
   };
+
+  // 매일 마무리 (v14): 근력 → 복근 → 플랭크 → 유산소
+  //  복근은 운동한 순서대로 A·B를 번갈아 함 (A: 윗몸일으키기 / B: 누워서 다리 들기 + 데드버그)
+  //  step: 목표를 모든 세트 채우면 다음번에 늘리는 폭 (0이면 고정)
+  const DAILY_ABS = { A: { name: '복근 A', list: ['situp'] }, B: { name: '복근 B', list: ['lying_leg_raise', 'dead_bug'] } };
+  const DAILY = {
+    situp: { sets: 2, start: 10, step: 2 },
+    lying_leg_raise: { sets: 2, start: 10, step: 0 },
+    dead_bug: { sets: 2, start: 10, step: 0 },
+    plank: { sets: 1, start: 30, step: 5 },
+  };
+  const dailyList = turn => [...DAILY_ABS[turn === 'B' ? 'B' : 'A'].list, 'plank'];
+  const dailyLabel = (id, turn) => id === 'plank' ? '플랭크' : DAILY_ABS[turn === 'B' ? 'B' : 'A'].name;
+  const dailyTarget = (id, next = {}) => (next['daily:' + id] ? next['daily:' + id].reps : DAILY[id].start);
+  function dailyPresc(ex, level, R, target) {
+    return Object.assign(prescription(ex, level, R), { sets: DAILY[ex.id].sets, lo: target, hi: target });
+  }
+  // 다음 목표: 모든 세트에서 목표를 채우면 (가장 적게 한 세트 기록 + 늘리는 폭), 못 채우면 같은 목표 유지
+  function dailyNext(exId, target, sets) {
+    const d = DAILY[exId], unit = EX[exId].unit || '회';
+    const done = sets.filter(s => s.done !== false);
+    if (!d.step) return { weight: 0, reps: target, hardStreak: 0, note: `매번 ${target}${unit} 고정` };
+    const ok = done.length >= d.sets && done.every(s => s.r >= target);
+    if (!ok) return { weight: 0, reps: target, hardStreak: 0, note: `목표를 못 채워 같은 목표(${target}${unit}) 유지` };
+    const best = Math.min(...done.map(s => s.r));
+    return { weight: 0, reps: best + d.step, hardStreak: 0, note: `성공 → 이번 기록 ${best}${unit} + ${d.step}${unit}` };
+  }
 
   // 순환 순서. 요일 고정 없이 '다음 차례'로 돌아갑니다.
   function cycle(freq, level) {
@@ -487,13 +516,19 @@ const Logic = (() => {
   //  ④ 감량 중 시간이 모자라면 유산소를 다음 날로 미루지 않고 작은 운동 세트부터 줄여 유산소 최소 시간을 확보
   //  ⑤ 그래도 못 채운 열량은 '식단으로' 표시
   // =========================================================
-  function sessionPlan({ profile, dayKey, subs = {}, adds = {}, next = {}, intervalsThisWeek = 0, cardioSettings, wk = null }) {
+  function sessionPlan({ profile, dayKey, subs = {}, adds = {}, next = {}, intervalsThisWeek = 0, cardioSettings, wk = null, absTurn = 'A' }) {
     const R = rules(profile), kg = profile.weight, level = profile.level;
     const g = goalCheck(profile, R);
     const warmMin = 7, warmNet = netKcal(WARMUP.met, kg, warmMin);
-    const items = dayExercises(dayKey, level, subs, adds, wk).map(id => {
+    const daily = dailyList(absTurn);
+    const items = dayExercises(dayKey, level, subs, adds, wk).filter(id => !daily.includes(id)).map(id => {
       const ex = EX[id], presc = prescription(ex, level, R);
       return { id, sets: presc.sets, presc };
+    });
+    // 코스 뒤에 매일 복근 → 플랭크 (시간이 모자라도 줄이지 않음)
+    daily.forEach(id => {
+      const presc = dailyPresc(EX[id], level, R, dailyTarget(id, next));
+      items.push({ id, sets: presc.sets, presc, daily: dailyLabel(id, absTurn) });
     });
     let strengthMin = 0, strengthNet = 0;
     const calc = () => {
@@ -511,10 +546,10 @@ const Logic = (() => {
     if (g.direction === 'loss') {
       let guard = 0;
       while (remain() < R.cardioMinMinutes && guard++ < 30) {
-        const small = items.map((it, i) => ({ it, i })).filter(o => !EX[o.it.id].big).reverse();
+        const small = items.map((it, i) => ({ it, i })).filter(o => !EX[o.it.id].big && !o.it.daily).reverse();
         const cut = small.find(o => o.it.sets > R.trimMinSets);
         if (cut) { trims.push(`${EX[cut.it.id].name} ${cut.it.sets}→${cut.it.sets - 1}세트`); cut.it.sets--; }
-        else if (small.length && items.length > 3) { trims.push(`${EX[small[0].it.id].name} 빼기`); items.splice(small[0].i, 1); }
+        else if (small.length && items.length - daily.length > 3) { trims.push(`${EX[small[0].it.id].name} 빼기`); items.splice(small[0].i, 1); }
         else break;
         calc();
       }
@@ -711,6 +746,7 @@ const Logic = (() => {
     BODY_FIELDS, bodyAssess, fatPlan, stairMET, STAIR_TARGET, stairFpm, VARIANTS, HOLIDAYS, weekIndex, variantFor, baseInDay, REGIONS, setsByRegion, weekVolume, rules, bmr, goalCheck, DAYS, cycle, splitNote, weekPlan, dayExercises, isLowerDay,
     prescription, increment, weightStep, isWeighted, dropWeight, nextRec, calibrated, estMinutes,
     CARDIO_INT, cardioIntensity, cardioDefaults, cardioMinutes, cardioNext, hrRange, sessionPlan,
+    DAILY_ABS, DAILY, dailyList, dailyLabel, dailyTarget, dailyPresc, dailyNext,
     MET_CODES, strengthMET, cardioMET, acsmTreadmill, acsmBike, WARMUP, kcal, netKcal,
   };
 })();

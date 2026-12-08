@@ -156,9 +156,10 @@ const currentCycle = () => Logic.cycle(S.profile.freq, S.profile.level);
 const nextDayKey = () => { const c = currentCycle(); return c[S.routine.pointer % c.length]; };
 const subs = () => S.routine.subs || {};
 const adds = () => S.routine.adds || {};   // 코스에 직접 추가한 운동
+const absTurn = () => (S.routine && S.routine.absTurn === 'B' ? 'B' : 'A');   // 이번 복근 차례 (A·B 번갈아)
 const curWk = (offset = 0) => rules().rotateVariants ? Logic.weekIndex() + offset : null;   // 기구 변형용 주 번호
 const sinceMonday = r => new Date(r.date).getTime() >= mondayStart();
-function sessionsThisWeek() { const ids = new Set(); [...S.strength, ...S.cardio].filter(sinceMonday).forEach(r => ids.add(r.sessionId)); return ids.size; }
+function sessionsThisWeek() { const ids = new Set(); [...S.strength, ...S.cardio].filter(r => sinceMonday(r) && !r.extra).forEach(r => ids.add(r.sessionId)); return ids.size; }
 const intervalsThisWeek = () => S.cardio.filter(r => sinceMonday(r) && r.intensity === 'high').length;
 const weekNet = () => [...S.strength, ...S.cardio].filter(sinceMonday).reduce((a, r) => a + (r.net || 0), 0);
 
@@ -168,7 +169,7 @@ function cardioSettings(exId, intensity) {
   return saved ? Object.assign({}, saved.set) : Logic.cardioDefaults(EX[exId], intensity);
 }
 function planToday() {
-  return Logic.sessionPlan({ profile: S.profile, dayKey: nextDayKey(), subs: subs(), adds: adds(), wk: curWk(), next: S.next, intervalsThisWeek: intervalsThisWeek(), cardioSettings });
+  return Logic.sessionPlan({ profile: S.profile, dayKey: nextDayKey(), subs: subs(), adds: adds(), wk: curWk(), next: S.next, intervalsThisWeek: intervalsThisWeek(), cardioSettings, absTurn: absTurn() });
 }
 
 // 같은 부위 48시간 휴식 확인
@@ -343,12 +344,14 @@ RENDER.home = () => {
       <div class="row between"><span class="tag primary">다음 차례</span><span class="small muted">예상 약 ${t.totalMin}분</span></div>
       <div class="num" style="margin:var(--sp-3) 0 2px">${d.name}</div>
       <div class="small muted">${d.parts}</div>
-      <ul class="list numbered small" style="margin-top:var(--sp-4)">${t.items.map(it => `<li><div class="item"><span>${EX[it.id].name} ${isSub(it.id) ? '<span class="tag">대체</span>' : ''}${isAdd(it.id) ? '<span class="tag primary">추가</span>' : ''}</span><span class="side">${it.sets}세트</span></div></li>`).join('')}</ul>
+      <ul class="list numbered small" style="margin-top:var(--sp-4)">${t.items.map(it => `<li><div class="item"><span>${EX[it.id].name} ${it.daily ? `<span class="tag success">${it.daily}</span>` : ''}${isSub(it.id) ? '<span class="tag">대체</span>' : ''}${isAdd(it.id) ? '<span class="tag primary">추가</span>' : ''}</span><span class="side">${it.daily ? `${it.sets}세트 × ${it.presc.lo}${it.presc.unit}` : `${it.sets}세트`}</span></div></li>`).join('')}</ul>
       ${t.trims.length ? `<div class="notice warn slim">시간에 맞춰 줄였어요: ${t.trims.join(', ')}</div>` : ''}
       <div class="notice slim">준비운동 ${t.warmMin}분 → 근력 약 ${t.strengthMin}분 → ${c.skip ? '유산소는 시간이 부족해 다음 날로' : `유산소 ${Logic.CARDIO_INT[c.intensity].name} ${c.minutes}분 (${EX[c.exId].name})`}</div>
       ${restNotice(t.day)}
       ${draft ? '' : '<button class="btn primary big" data-act="startWorkout" style="margin-top:var(--sp-3)">운동 시작</button>'}
     </div>
+    ${draft ? '' : `<div class="card tight"><div class="row between"><span class="small">쉬는 날 플랭크 <span class="muted">· 원할 때만</span></span><button class="btn small" data-act="startPlank">플랭크만 하기 (${Logic.dailyTarget('plank', S.next)}초)</button></div>
+      <p class="xs muted" style="margin:var(--sp-2) 0 0">이번 주 운동 횟수와 루틴 순서에는 들어가지 않아요.</p></div>`}
     ${planCard()}
     <div class="card">
       <div class="card-title">오늘 소모 계획 <span class="side">순소모 기준</span></div>
@@ -416,6 +419,7 @@ RENDER.routine = () => {
       <div class="card-title">분할 순서 <span class="side">이번 주 ${done}회 완료</span></div>
       <div class="row wrap" style="gap:6px">${week.map((k, i) => `<span class="tag ${i < done ? 'success' : i === done ? 'primary' : ''}">${Logic.DAYS[k].name.split(' ')[0]}</span>${i < week.length - 1 ? '<span class="muted xs">→</span>' : ''}`).join('')}</div>
       <p class="small" style="margin-bottom:0">${Logic.splitNote(p.freq, p.level)}</p>
+      <p class="small" style="margin-bottom:0">💪 매일 근력 뒤에 <b>복근 → 플랭크 → 유산소</b> 순서로 해요. 복근은 한 번씩 번갈아요: A 윗몸일으키기 ${Logic.dailyTarget('situp', S.next)}회 × 2세트 / B 누워서 다리 들기 10회 × 2세트 + 데드버그 10회 × 2세트. 플랭크는 1세트 ${Logic.dailyTarget('plank', S.next)}초. <b>다음은 ${Logic.DAILY_ABS[absTurn()].name}</b>예요.</p>
       ${rules().rotateVariants ? '<p class="small" style="margin-bottom:0">🔄 레그 컬(누워서↔앉아서), 레그프레스(앉아서↔45도), 스쿼트(봉 자유↔스미스머신), 벤치프레스(바벨↔덤벨)처럼 <b>기구·방법을 주마다 번갈아</b> 추천해요. 무게 기록과 다음 목표는 운동마다 따로 관리돼요. (설정 → 추천 기준 수치에서 끌 수 있어요)</p>' : ''}
       <p class="xs muted" style="margin-bottom:0">요일을 고정하지 않고 '다음 차례'로 돌아가요. 하루 빠져도 순서가 꼬이지 않아요.${done >= p.freq ? ' 이번 주 목표를 채웠어요!' : ''}</p>
     </div>
@@ -692,7 +696,7 @@ function areaClass(dayKey) {
 function streakWeeks() {
   const per = {};
   const seen = new Set();
-  [...S.strength, ...S.cardio].forEach(r => { if (seen.has(r.sessionId)) return; seen.add(r.sessionId); const w = weekStartOf(new Date(r.date).getTime()); per[w] = (per[w] || 0) + 1; });
+  [...S.strength, ...S.cardio].forEach(r => { if (r.extra || seen.has(r.sessionId)) return; seen.add(r.sessionId); const w = weekStartOf(new Date(r.date).getTime()); per[w] = (per[w] || 0) + 1; });
   const goal = S.profile.freq;
   let w = weekStartOf(Date.now());
   if ((per[w] || 0) < goal) w -= 7 * 86400000;
@@ -871,8 +875,17 @@ async function revertSub(orig) {
 // =========================================================
 // 4. 운동 진행 (+ 5. 휴식 타이머)
 // =========================================================
-function makeItem(exId, setsCount) {
+// 매일 복근·플랭크 목표 설명
+function dailyRuleText(it) {
+  const d = Logic.DAILY[it.exId], u = it.presc.unit;
+  return `오늘 목표 <b>${it.presc.sets}세트 × ${it.presc.lo}${u}</b> · ${d.step ? `${it.presc.sets > 1 ? '모든 세트를 ' : ''}채우면 다음번 +${d.step}${u}, 못 채우면 같은 목표` : '매번 같은 횟수'}`;
+}
+function makeItem(exId, setsCount, daily = null) {
   const ex = EX[exId], R = rules();
+  if (daily) { // 매일 복근·플랭크: 목표는 따로 관리 (코스에 같은 운동이 있어도 섞이지 않게)
+    const presc = Logic.dailyPresc(ex, S.profile.level, R, Logic.dailyTarget(exId, S.next));
+    return { exId, daily, presc, calib: false, sets: Array.from({ length: setsCount || presc.sets }, () => ({ w: 0, r: presc.lo, done: false })), rating: null, startedAt: null, endedAt: null, applyDrop: false, found: null };
+  }
   const presc = Logic.prescription(ex, S.profile.level, R);
   const rec = S.next[exId];
   const calib = !rec;
@@ -884,7 +897,14 @@ function makeItem(exId, setsCount) {
 function startWorkout() {
   unlockAudio(); askNotify();
   const t = planToday();
-  S.workout = { id: Date.now(), start: Date.now(), dayKey: t.dayKey, phase: 'warmup', warm: { start: null, minutes: 0 }, items: t.items.map(it => makeItem(it.id, it.sets)), idx: 0, cardio: null, showAlt: false, targetNet: t.targetNet };
+  S.workout = { id: Date.now(), start: Date.now(), dayKey: t.dayKey, phase: 'warmup', warm: { start: null, minutes: 0 }, items: t.items.map(it => makeItem(it.id, it.sets, it.daily)), idx: 0, cardio: null, showAlt: false, targetNet: t.targetNet, absTurn: absTurn() };
+  saveDraft();
+  go('workout');
+}
+// 쉬는 날 플랭크만 (준비운동·유산소 없이, 루틴 차례는 그대로)
+function startPlank() {
+  unlockAudio(); askNotify();
+  S.workout = { id: Date.now(), start: Date.now(), dayKey: 'PK', plankOnly: true, phase: 'strength', warm: { start: null, minutes: 0 }, items: [makeItem('plank', 1, '플랭크')], idx: 0, cardio: null, showAlt: false, targetNet: null };
   saveDraft();
   go('workout');
 }
@@ -953,7 +973,8 @@ RENDER.workout = () => {
   const unit = it.presc.unit;
   const curSet = it.sets.findIndex(s => !s.done);
   const weighted = Logic.isWeighted(ex);
-  const rec = S.next[it.exId];
+  const rec = it.daily ? { weight: 0, reps: it.presc.lo } : S.next[it.exId];
+  const rangeTxt = it.presc.lo === it.presc.hi ? `${it.presc.lo}` : `${it.presc.lo}~${it.presc.hi}`;
 
   const setRows = it.sets.map((s, i) => {
     if (s.done && it.editSet === i) return `<div class="set-row current">
@@ -973,7 +994,7 @@ RENDER.workout = () => {
 
   const alts = ex.alts.filter(a => !w.items.some(x => x.exId === a));
   $('#scr-workout').innerHTML = `${head}
-    <div class="row between" style="margin-top:var(--sp-3)"><span class="tag">근력 ${w.idx + 1} / ${w.items.length}</span><span class="small muted">${ex.part} · ${EQUIP_NAME[ex.equip]}</span></div>
+    <div class="row between" style="margin-top:var(--sp-3)"><span class="tag ${it.daily ? 'success' : ''}">${it.daily ? `매일 · ${it.daily}` : '근력'} ${w.idx + 1} / ${w.items.length}</span><span class="small muted">${ex.part} · ${EQUIP_NAME[ex.equip]}</span></div>
     <h1 style="margin-top:var(--sp-2)">${ex.name}</h1>
     ${it.calib ? `<div class="notice warn"><b>처음 하는 운동 · 기준 중량 찾기</b><br>${weighted
       ? `가벼운 무게(${ex.equip === 'barbell' ? '빈 봉' : '가장 가벼운 무게'})부터 세트마다 조금씩 올려 보세요. 목표 ${it.presc.lo}${unit}를 <b>2~3회 여유 있게</b> 할 수 있는 무게를 찾으면 돼요.`
@@ -982,15 +1003,16 @@ RENDER.workout = () => {
     ${MUSCLE.card(ex.id)}
     <div class="row between" style="margin:var(--sp-3) 0">
       <a href="${youtubeLink(ex)}" target="_blank" rel="noopener" class="small">▶ 유튜브 자세 영상</a>
-      <span class="xs muted">${it.presc.sets}세트 × ${it.presc.lo}~${it.presc.hi}${unit} · 휴식 ${it.presc.rest}초</span>
+      <span class="xs muted">${it.presc.sets}세트 × ${rangeTxt}${unit}${it.presc.sets > 1 ? ` · 휴식 ${it.presc.rest}초` : ''}</span>
     </div>
-    <details class="card tight"><summary class="small">자세 안내</summary>
+    ${it.daily ? `<div class="notice info slim">${dailyRuleText(it)}</div>` : ''}
+    <details class="card tight" ${it.exId === 'plank' ? 'open' : ''}><summary class="small">자세 안내</summary>
       <p class="small bold" style="margin:0">추천 자세</p><ul class="small">${ex.tips.map(t => `<li>${t}</li>`).join('')}</ul>
       <p class="small bold" style="margin:0;color:var(--danger)">주의 자세</p><ul class="small" style="margin-bottom:0">${ex.cautions.map(t => `<li>${t}</li>`).join('')}</ul>
     </details>
     <div class="notice danger slim">운동 중 통증이 생기면 즉시 중단하세요.</div>
     ${setRows}
-    <div class="btn-row" style="margin-top:var(--sp-3)"><button class="btn" data-act="addSet">＋ 세트 추가</button><button class="btn" data-act="toggleAlt">대체 운동</button></div>
+    <div class="btn-row" style="margin-top:var(--sp-3)"><button class="btn" data-act="addSet">＋ 세트 추가</button>${it.daily ? '' : '<button class="btn" data-act="toggleAlt">대체 운동</button>'}</div>
     ${w.showAlt ? `<div class="card" style="margin-top:var(--sp-3)"><div class="card-title">대체 운동 고르기</div>
       <div class="choice"><button class="${w.altKeep !== false ? 'on' : ''}" data-act="altKeep" data-val="1">다음에도 이 운동으로</button><button class="${w.altKeep === false ? 'on' : ''}" data-act="altKeep" data-val="0">오늘만 바꾸기</button></div>
       <p class="xs muted" style="margin:var(--sp-2) 0 0">${w.altKeep === false ? '오늘만 바뀌고 다음 번엔 원래 운동이 나와요.' : '루틴이 바뀌어 다음 번에도 이 운동으로 추천해요. 루틴 화면에서 되돌릴 수 있어요.'}</p>
@@ -1092,11 +1114,12 @@ async function substitute(toId) {
 // 6. 운동 평가 (4-6)
 // =========================================================
 function computeResult(it) {
-  if (!it.rating) return null;
+  if (!it.rating && !it.daily) return null;
   const ex = EX[it.exId], R = rules();
   const doneSets = it.sets.filter(s => s.done);
   let res;
-  if (it.calib) res = Logic.calibrated(ex, doneSets, it.presc, it.rating, doneSets.length ? doneSets[doneSets.length - 1].w : ex.start, R);
+  if (it.daily) res = Logic.dailyNext(it.exId, it.presc.lo, doneSets);
+  else if (it.calib) res = Logic.calibrated(ex, doneSets, it.presc, it.rating, doneSets.length ? doneSets[doneSets.length - 1].w : ex.start, R);
   else {
     const rec = S.next[it.exId];
     const actualW = doneSets.length ? doneSets[doneSets.length - 1].w : rec.weight;
@@ -1118,14 +1141,15 @@ RENDER.eval = () => {
   const res = computeResult(it);
   const isLast = w.idx >= w.items.length - 1;
   const R = rules();
+  const nextLabel = isRevisit() ? '고치기 끝 · 돌아가기' : isLast ? (w.plankOnly ? '마치기' : '유산소로 넘어가기') : '다음 운동';
   $('#scr-eval').innerHTML = `
-    <div class="eyebrow">${Logic.DAYS[w.dayKey].name} · 근력 ${w.idx + 1} / ${w.items.length}</div>
-    <h1>${ex.name}<br>어땠나요?</h1>
+    <div class="eyebrow">${Logic.DAYS[w.dayKey].name} · ${it.daily ? it.daily : '근력'} ${w.idx + 1} / ${w.items.length}</div>
+    <h1>${ex.name}<br>${it.daily ? '기록 확인' : '어땠나요?'}</h1>
     <div class="card tight"><div class="kv">${doneSets.map((s, i) => `<span>${i + 1}세트</span><span>${setLabel(ex, s, unit)}</span>`).join('') || '<span>기록된 세트가 없어요</span><span></span>'}</div></div>
-    <p class="xs muted" style="margin-bottom:var(--sp-2)">RPE: 느낀 힘든 정도(1~10) · RIR: 더 할 수 있었던 횟수</p>
+    ${it.daily ? `<div class="notice info slim">${dailyRuleText(it)}</div>` : `<p class="xs muted" style="margin-bottom:var(--sp-2)">RPE: 느낀 힘든 정도(1~10) · RIR: 더 할 수 있었던 횟수</p>
     <div class="choice col">
       ${Object.entries(RATINGS).map(([k, t]) => ratingBtn('rate', k, it.rating, RATING_DESC)).join('')}
-    </div>
+    </div>`}
     ${res ? `<div class="card" style="margin-top:var(--sp-3)">
       <div class="card-title">다음 번 목표 ${res.manual ? '<span class="tag primary">직접 정함</span>' : '<span class="tag">앱 추천</span>'}</div>
       ${weighted ? ctlRow(ex.assist ? '보조 무게' : '무게', stepper('nextW', fmt(res.weight), 'kg', '', 'inNextW')) : ''}
@@ -1135,7 +1159,7 @@ RENDER.eval = () => {
       ${res.suggestDrop ? `<div class="notice warn">'한계 근접(RPE 9~10)'이 ${R.hardStreakLimit}회 연속이에요. 중량을 ${R.failDropPct}% 줄여 ${wLabel(ex, res.dropTo)}(으)로 하는 것을 제안해요.
         <button class="btn small" style="margin-top:var(--sp-2)" data-act="toggleDrop">${it.applyDrop ? '감소 취소' : `${R.failDropPct}% 줄이기 적용`}</button></div>` : ''}
     </div>` : ''}
-    ${actionBar(`<button class="btn primary big" data-act="evalNext" ${it.rating ? '' : 'disabled'}>${isRevisit() ? '고치기 끝 · 돌아가기' : isLast ? '유산소로 넘어가기' : '다음 운동'}</button>`)}`;
+    ${actionBar(`<button class="btn primary big" data-act="evalNext" ${it.rating || it.daily ? '' : 'disabled'}>${nextLabel}</button>`)}`;
 };
 
 function evalNext() { curItem().result = computeResult(curItem()); advanceItem(); }
@@ -1143,7 +1167,10 @@ function advanceItem() {
   const w = S.workout;
   w.showAlt = false;
   if (isRevisit()) return backToFront();
-  if (w.idx >= w.items.length - 1) { w.phase = 'cardio'; saveDraft(); go('cardio'); }
+  if (w.idx >= w.items.length - 1) {
+    if (w.plankOnly) { w.phase = 'done'; saveDraft(); go('summary'); return; }
+    w.phase = 'cardio'; saveDraft(); go('cardio');
+  }
   else { w.idx++; w.far = w.idx; saveDraft(); go('workout'); }
 }
 
@@ -1362,14 +1389,14 @@ async function saveSession() {
   const w = S.workout;
   const s = sessionCalc();
   const date = new Date().toISOString();
-  const base = { date, sessionId: w.id, dayKey: w.dayKey, sessionMin: s.minutes };
+  const base = Object.assign({ date, sessionId: w.id, dayKey: w.dayKey, sessionMin: s.minutes }, w.plankOnly ? { extra: true } : {});
   for (const r of s.rows) {
     if (r.skipped) continue;
     if (r.warm) { await DB.put('cardio', Object.assign({}, base, { exId: 'warmup', warmup: true, minutes: w.warm.minutes, kcal: Math.round(r.kcal), net: Math.round(r.net) })); continue; }
     if (r.cardio) continue;
     const it = r.it;
     await DB.put('strength', Object.assign({}, base, { exId: it.exId, sets: it.sets.filter(x => x.done).map(x => ({ w: x.w, r: x.r })), unit: it.presc.unit, rating: it.rating, calib: it.calib, minutes: Math.round(r.min), kcal: Math.round(r.kcal), net: Math.round(r.net), met: r.met }));
-    if (it.result) await DB.put('next', { key: it.exId, weight: it.result.weight, reps: it.result.reps, hardStreak: it.result.hardStreak || 0, manual: !!it.result.manual, updated: date });
+    if (it.result) await DB.put('next', { key: it.daily ? `daily:${it.exId}` : it.exId, weight: it.result.weight, reps: it.result.reps, hardStreak: it.result.hardStreak || 0, manual: !!it.result.manual, updated: date });
   }
   const c = w.cardio;
   const cr = s.rows.find(r => r.cardio);
@@ -1384,7 +1411,11 @@ async function saveSession() {
       await DB.put('next', { key: `cardio:${c.exId}:${c.intensity}`, minutes, set, updated: date });
     }
   }
-  S.routine.pointer += 1;
+  if (!w.plankOnly) {
+    S.routine.pointer += 1;
+    // 복근을 했으면 다음엔 다른 쪽 (A↔B)
+    if (w.items.some(it => it.daily && it.exId !== 'plank' && it.sets.some(x => x.done))) S.routine.absTurn = (w.absTurn || absTurn()) === 'A' ? 'B' : 'A';
+  }
   await DB.put('routine', S.routine);
   S.workout = null; saveDraft(); keepAwake(false);
   await loadAll();
@@ -1680,6 +1711,7 @@ const ACT = {
   setDone,
   addSet: () => { const it = curItem(); const last = it.sets[it.sets.length - 1]; it.sets.push({ w: last.w, r: last.r, done: false }); saveDraft(); rerender(); },
   toEval: () => go('eval'),
+  startPlank,
   toggleAlt: () => { S.workout.showAlt = !S.workout.showAlt; rerender(); },
   substitute: el => substitute(el.dataset.id || el.dataset.to),
   altKeep: el => { S.workout.altKeep = el.dataset.val === '1'; saveDraft(); rerender(); },
