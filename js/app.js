@@ -1004,17 +1004,17 @@ RENDER.workout = () => {
     ${it.calib ? `<div class="notice warn"><b>처음 하는 운동 · 기준 중량 찾기</b><br>${weighted
       ? `가벼운 무게(${ex.equip === 'barbell' ? '빈 봉' : '가장 가벼운 무게'})부터 세트마다 조금씩 올려 보세요. 목표 ${it.presc.lo}${unit}를 <b>2~3회 여유 있게</b> 할 수 있는 무게를 찾으면 돼요.`
       : '편하게 할 수 있는 만큼 하고 실제 횟수를 기록하세요. 그 횟수가 다음부터의 기준이 돼요.'}</div>` : ''}
-    ${FIG.pair(ex.id)}
+    ${FIG.show(ex.id, { wrap: true, open: !it.sets.some(s => s.done) })}
     ${MUSCLE.card(ex.id)}
     <div class="row between" style="margin:var(--sp-3) 0">
       <a href="${youtubeLink(ex)}" target="_blank" rel="noopener" class="small">▶ 유튜브 자세 영상</a>
       <span class="xs muted">${it.presc.sets}세트 × ${rangeTxt}${unit}${it.presc.sets > 1 ? ` · 휴식 ${it.presc.rest}초` : ''}</span>
     </div>
     ${it.daily ? `<div class="notice info slim">${dailyRuleText(it)}</div>` : ''}
-    <details class="card tight" ${it.exId === 'plank' ? 'open' : ''}><summary class="small">자세 안내</summary>
+${FIG.hasGuide(ex.id) ? '' : `<details class="card tight" ${it.exId === 'plank' ? 'open' : ''}><summary class="small">자세 안내</summary>
       <p class="small bold" style="margin:0">추천 자세</p><ul class="small">${ex.tips.map(t => `<li>${t}</li>`).join('')}</ul>
       <p class="small bold" style="margin:0;color:var(--danger)">주의 자세</p><ul class="small" style="margin-bottom:0">${ex.cautions.map(t => `<li>${t}</li>`).join('')}</ul>
-    </details>
+    </details>`}
     <div class="notice danger slim">운동 중 통증이 생기면 즉시 중단하세요.</div>
     ${setRows}
     <div class="btn-row" style="margin-top:var(--sp-3)"><button class="btn" data-act="addSet">＋ 세트 추가</button>${it.daily ? '' : '<button class="btn" data-act="toggleAlt">대체 운동</button>'}</div>
@@ -1371,7 +1371,7 @@ RENDER.cardio = () => {
       </div>
       <p class="xs muted" style="margin-bottom:0">느낌: ${I.feel} · 최대 심박수 약 ${hr.maxHR}회/분의 ${I.hr[0]}~${I.hr[1]}%${g.direction === 'loss' && c.needNet > 0 ? ` · 오늘 목표까지 남은 열량 약 ${kc(c.needNet)}kcal` : ''}</p>
     </div>
-    ${FIG.pair(ex.id)}
+    ${FIG.show(ex.id)}
     ${MUSCLE.card(ex.id)}
     <details class="card tight" style="margin-top:var(--sp-3)"><summary class="small">자세 안내</summary><ul class="small">${ex.tips.map(t => `<li>${t}</li>`).join('')}</ul>
       <p class="small bold" style="margin:0;color:var(--danger)">주의</p><ul class="small" style="margin-bottom:0">${ex.cautions.map(t => `<li>${t}</li>`).join('')}</ul></details>
@@ -1654,11 +1654,11 @@ function renderDict() {
   const groups = [['chest', '가슴'], ['shoulder', '어깨'], ['back', '등'], ['biceps', '팔 앞(이두)'], ['triceps', '팔 뒤(삼두)'], ['quads', '허벅지 앞'], ['hams', '허벅지 뒤·엉덩이'], ['calves', '종아리'], ['core', '복부(코어)'], ['cardio', '유산소']];
   $('#dict-body').innerHTML = groups.map(([g, gname]) => `<h3>${gname}</h3>` + EXERCISES.filter(e => e.group === g).map(ex => `
     <details class="card tight" style="background:var(--surface-2)"><summary><span>${ex.name} <span class="small muted">· ${EQUIP_NAME[ex.equip]}</span></span></summary>
-      ${FIG.pair(ex.id)}
+      ${FIG.show(ex.id)}
       ${MUSCLE.card(ex.id)}
       <p class="small"><a href="${youtubeLink(ex)}" target="_blank" rel="noopener">▶ 유튜브에서 자세 영상 보기</a></p>
-      <p class="small bold" style="margin-bottom:0">추천 자세</p><ul class="small">${ex.tips.map(t => `<li>${t}</li>`).join('')}</ul>
-      <p class="small bold" style="margin-bottom:0;color:var(--danger)">주의 자세</p><ul class="small">${ex.cautions.map(t => `<li>${t}</li>`).join('')}</ul>
+      ${FIG.hasGuide(ex.id) ? '' : `<p class="small bold" style="margin-bottom:0">추천 자세</p><ul class="small">${ex.tips.map(t => `<li>${t}</li>`).join('')}</ul>
+      <p class="small bold" style="margin-bottom:0;color:var(--danger)">주의 자세</p><ul class="small">${ex.cautions.map(t => `<li>${t}</li>`).join('')}</ul>`}
       <div class="kv small"><span>대체 운동</span><span style="white-space:normal">${ex.alts.map(a => EX[a].name).join(', ')}</span>
       ${ex.cardio ? '' : `<span>중량 증가 단위</span><span>${!Logic.isWeighted(ex) ? '횟수만 올림' : ex.equip === 'dumbbell' ? `${rules().dumbbellHeavyFrom}kg까지 ${rules().incDumbbell}kg, 넘으면 ${rules().incDumbbellHeavy}kg` : Logic.increment(ex, rules()) + 'kg' + (ex.assist ? ' (보조 줄임)' : '')}</span>`}</div>
       <p class="small bold" style="margin-bottom:0">MET (칼로리 계산)</p><ul class="small" style="margin-bottom:0">${metText(ex)}</ul>

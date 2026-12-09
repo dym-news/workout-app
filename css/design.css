@@ -19,13 +19,25 @@
   --figure: #e9edf5;        /* 운동 그림 몸 선 */
   --figure-far: #6c7587;    /* 운동 그림 뒤쪽 팔다리 */
   --figure-prop: #5b8cff;   /* 운동 그림 기구 */
-  --fig-skin: #e9b993;      /* 운동 그림 사람: 피부 */
+  --fig-skin: #e3e5e8;      /* 운동 그림 사람: 피부 (선화 스타일 연회색) */
   --fig-shirt: #dfe4ec;     /* 운동 그림 사람: 티셔츠 */
-  --fig-shorts: #566074;    /* 운동 그림 사람: 반바지 */
-  --fig-shoe: #9aa3b5;      /* 운동 그림 사람: 신발 */
-  --fig-hair: #4a3a2f;      /* 운동 그림 사람: 머리카락 */
+  --fig-shorts: #2f86b0;    /* 운동 그림 사람: 반바지 */
+  --fig-shoe: #f4f5f7;      /* 운동 그림 사람: 신발 */
+  --fig-hair: #3a3d44;      /* 운동 그림 사람: 머리카락 */
   --fig-eye: #2a2420;       /* 운동 그림 사람: 눈 */
-  --fig-far-shade: .62;     /* 운동 그림 뒤쪽 팔다리 어둡게 (1 = 그대로) */
+  --fig-far-shade: .78;     /* 운동 그림 뒤쪽 팔다리 어둡게 (1 = 그대로) */
+  --fig-angle: #ffb547;     /* 자세 해설: 각도 표시 */
+  --fig-good: #3ccf8e;      /* 자세 해설: 바른 기준선 */
+  --fig-bad: #ff6166;       /* 자세 해설: 하지 말 것 */
+  --fig-muscle: rgba(46, 214, 130, .55); /* 자세 해설: 자극이 와야 하는 근육 (초록) */
+  --fig-hurt: rgba(255, 70, 76, .22);    /* 자세 해설: 아프면 안 되는 곳 (빨강) */
+  --fig-line: #0d1017;      /* 운동 그림 사람 윤곽선 */
+  --fig-sole: #a3a9b3;      /* 운동 그림 신발 밑창 */
+  --fig-ghost: .2;          /* 자세 해설: 이완 자세 잔상 진하기 */
+  --fig-pad: #3a4563;       /* 자세 해설: 벤치·매트(위에서 본 것) */
+  --fig-metal: #c9ced6;     /* 운동 그림 바벨·덤벨 봉 (금속) */
+  --fig-plate: #6f7683;     /* 운동 그림 원판 */
+  --fig-shade: .13;         /* 운동 그림 몸 그늘 진하기 */
   --muscle-main: #ff5c63;   /* 근육 그림: 주로 쓰는 근육 */
   --muscle-sub: #ffb3b6;    /* 근육 그림: 함께 쓰는 근육 */
   --good: #34c38f;          /* 판정: 정상 */
@@ -83,13 +95,25 @@
   --figure: #1d2330;
   --figure-far: #a3abba;
   --figure-prop: #2f6fe4;
-  --fig-skin: #e4ad85;
+  --fig-skin: #eceef1;
   --fig-shirt: #46536b;
-  --fig-shorts: #1f2533;
-  --fig-shoe: #6b7487;
-  --fig-hair: #3b2e26;
+  --fig-shorts: #2a7aa3;
+  --fig-shoe: #ffffff;
+  --fig-hair: #33363d;
   --fig-eye: #1d1916;
-  --fig-far-shade: .72;
+  --fig-far-shade: .86;
+  --fig-angle: #c26a00;
+  --fig-good: #139463;
+  --fig-bad: #d93a3f;
+  --fig-muscle: rgba(19, 160, 95, .45);
+  --fig-hurt: rgba(217, 58, 63, .3);
+  --fig-line: #1d2129;
+  --fig-sole: #a3a9b3;
+  --fig-ghost: .18;
+  --fig-pad: #c9d3e6;
+  --fig-metal: #d5d9e0;
+  --fig-plate: #4f5562;
+  --fig-shade: .1;
   --muscle-main: #e5484d;
   --muscle-sub: #f7b6b8;
   --good: #179c6b;
@@ -288,6 +312,92 @@ input::placeholder { color: var(--text-muted); font-weight: 400; }
 .fg-hair { fill: var(--fig-hair); }
 .fg-eye { fill: var(--fig-eye); }
 .fg-far { filter: brightness(var(--fig-far-shade)); }
+.fig-padfill { fill: var(--fig-pad); }
+.fig-padfill.front { fill: var(--figure-prop); opacity: .7; }
+.fig-padfill.mat { opacity: .55; }
+.fg-mus { fill: var(--fig-muscle); }
+.fg-hurt { fill: var(--fig-hurt); stroke: var(--fig-bad); stroke-width: .6; stroke-dasharray: 1.2 .8; }
+svg .fg-outline .fg-eye, svg .fg-outline .fg-brow, svg .fg-outline .fg-mouth, svg .fg-outline .fg-white, svg .fg-outline .fg-crease, svg .fg-outline .fg-kneecap, svg .fg-outline .fg-shade, svg .fg-outline .fg-hairline { display: none; }
+.fg-white { fill: #f4f1ec; }
+.fg-crease { fill: none; stroke: var(--fig-line); stroke-width: .38; stroke-linecap: round; opacity: .7; }
+.fg-kneecap { stroke: var(--fig-line); stroke-width: .35; stroke-opacity: .45; }
+svg .fg-outline * { fill: var(--fig-line); stroke: var(--fig-line); stroke-width: .7px; stroke-linejoin: round; }
+.fg-sole { fill: var(--fig-sole); }
+.fg-brow { stroke: var(--fig-hair); stroke-width: .55; stroke-linecap: round; }
+.fg-mouth { stroke: #6d6f75; stroke-width: .45; stroke-linecap: round; }
+.fig-bar { opacity: .75; }
+.fg-ghost { opacity: var(--fig-ghost); }
+.guide .ph-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 6px 0 2px; }
+.guide .ph { margin: 0; background: var(--surface-2); border-radius: 12px; overflow: hidden; }
+.guide .ph img { display: block; width: 100%; aspect-ratio: 3 / 2; object-fit: contain; background: #000; }
+.guide .ph figcaption { font-size: 11px; font-weight: 700; padding: 3px 8px; color: var(--text-muted); }
+.guide .ph-credit { font-size: 10px; color: var(--text-muted); text-align: right; margin-bottom: 8px; }
+.guide .g-fixt { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 4px 0 10px; }
+.guide .g-fixt > div { border-radius: 10px; padding: 8px 10px; font-size: 13px; }
+.guide .g-fixt ul { margin: 4px 0 0; padding-left: 16px; }
+.guide .g-fixt .bad { background: rgba(255, 97, 102, .1); border-left: 3px solid var(--fig-bad); }
+.guide .g-fixt .bad b { color: var(--fig-bad); }
+.guide .g-fixt .good { background: rgba(60, 207, 142, .1); border-left: 3px solid var(--fig-good); }
+.guide .g-fixt .good b { color: var(--fig-good); }
+.fg-wrong { filter: grayscale(1); opacity: .6; }
+.fg-spot.bad { fill: var(--fig-bad); opacity: .7; }
+.fg-spot.good { fill: rgba(255, 255, 255, .18); stroke: #fff; stroke-width: .5; }
+.guide .g-fix { display: grid; grid-template-columns: 1fr; justify-items: stretch; gap: 2px; margin: 4px 0 10px; }
+.guide .g-fix .fx-arrow { text-align: center; transform: rotate(90deg); line-height: 1; }
+@media (min-width: 640px) { .guide .g-fix { grid-template-columns: 1fr auto 1fr; align-items: center; } .guide .g-fix .fx-arrow { transform: none; } }
+.guide .g-fix .fx { background: var(--surface-2); border-radius: 10px; padding: 4px 2px 2px; }
+.guide .g-fix .fx.bad { box-shadow: inset 0 0 0 1px rgba(255, 97, 102, .35); }
+.guide .g-fix .fx.good { box-shadow: inset 0 0 0 1px rgba(60, 207, 142, .35); }
+.guide .g-fix svg { width: 100%; height: auto; max-height: 250px; display: block; }
+.guide .g-fix .fx-t { font-size: 12px; font-weight: 700; text-align: center; }
+.guide .g-fix .fx.bad .fx-t { color: var(--fig-bad); }
+.guide .g-fix .fx.good .fx-t { color: var(--fig-good); }
+.guide .g-fix .fx-arrow { color: var(--text-muted); font-size: 16px; }
+.fg-ghost .fg-outline { display: none; }
+.fg-ghost [class^="fg-"], .fg-ghost [class*=" fg-"] { fill: var(--text-muted); stroke: none; }
+.fg-ghost .fg-far { filter: none; }
+.fg-shade { fill: #000; opacity: var(--fig-shade); }
+.fg-hairline { stroke: #fff; stroke-opacity: .22; stroke-width: .35; stroke-linecap: round; }
+.fig-metal { fill: var(--fig-metal); stroke: var(--fig-line); stroke-width: .4; }
+.fig-metal-end { fill: var(--fig-plate); }
+.fig-plate { fill: var(--fig-plate); stroke: var(--fig-line); stroke-width: .4; }
+.fig-plate-disc { fill: var(--fig-plate); fill-opacity: .28; stroke: var(--fig-plate); stroke-width: .7; }
+.fig-handle { fill: var(--fig-metal); stroke: var(--fig-line); stroke-width: .45; fill-opacity: .55; }
+.fg-ang { fill: none; stroke: var(--fig-angle); stroke-width: .9; }
+.fg-ref { fill: none; stroke: var(--fig-angle); stroke-width: .6; stroke-dasharray: 1.2 1; }
+.fg-guide { fill: none; stroke: var(--fig-good); stroke-width: .9; stroke-dasharray: 2 1.3; }
+.fg-bad { fill: none; stroke: var(--fig-bad); stroke-width: .9; stroke-dasharray: 2 1.3; }
+.fg-lead { fill: none; stroke: var(--text-muted); stroke-width: .45; }
+.fg-dot { fill: var(--text-muted); }
+.fg-txt { font-family: var(--font); font-size: 3.7px; font-weight: 700; fill: var(--text); paint-order: stroke; stroke: var(--surface-2); stroke-width: 1px; stroke-linejoin: round; }
+.fg-angt { fill: var(--fig-angle); }
+.fg-gaze { fill: none; stroke: #8fb8ff; stroke-width: .6; stroke-dasharray: .6 .9; stroke-linecap: round; }
+.fg-gazet { fill: #8fb8ff; }
+.fg-goodt { fill: var(--fig-good); }
+.fg-badt { fill: var(--fig-bad); }
+/* 자세 해설 묶음 */
+.guide .figs { grid-template-columns: 1fr; }
+@media (min-width: 640px) { .guide .figs { grid-template-columns: 1fr 1fr; } }
+.guide .gv-title { font-size: var(--fs-xs); font-weight: 700; color: var(--text-muted); margin: var(--sp-2) 0 4px; }
+.guide .g-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; font-size: 11px; color: var(--text-muted); margin-top: var(--sp-2); }
+.guide .lg { display: inline-block; width: 14px; height: 0; margin-right: -6px; vertical-align: middle; }
+.guide .lg.mus { height: 9px; width: 9px; border-radius: 50%; background: var(--fig-muscle); }
+.guide .lg.hurt { height: 9px; width: 9px; border-radius: 50%; background: var(--fig-hurt); border: 1px dashed var(--fig-bad); }
+.guide .g-feel { font-size: var(--fs-xs); border-radius: var(--radius-sm); padding: 8px 10px; margin-top: var(--sp-2); line-height: 1.5; }
+.guide .g-feel.good { background: rgba(46, 214, 130, .12); border-left: 3px solid var(--fig-good); }
+.guide .g-feel.bad { background: rgba(255, 70, 76, .1); border-left: 3px solid var(--fig-bad); }
+.guide .g-feel b { color: var(--text); }
+.guide .g-feel ul { margin: 4px 0 0; padding-left: 18px; }
+.guide .lg.ang { border-top: 2px solid var(--fig-angle); }
+.guide .lg.good { border-top: 2px dashed var(--fig-good); }
+.guide .lg.bad { border-top: 2px dashed var(--fig-bad); }
+.guide .lg.ghost { height: 9px; width: 9px; border-radius: 50%; background: var(--fig-skin); opacity: .4; }
+.guide .g-keys { display: flex; flex-wrap: wrap; gap: 6px; margin-top: var(--sp-2); }
+.guide .g-keys span { font-size: var(--fs-xs); font-weight: 700; padding: 3px 8px; border-radius: 999px; background: var(--primary-soft); color: var(--primary); }
+.guide .g-sec { font-size: var(--fs-sm, 14px); font-weight: 700; margin-top: var(--sp-3); }
+.guide .g-sec.bad { color: var(--danger); }
+.guide .g-how, .guide .g-watch { margin: 4px 0 0; padding-left: 20px; }
+.guide .g-how li, .guide .g-watch li { margin-bottom: 3px; }
 .fig-label { fill: var(--text-muted); font-size: 6.5px; font-family: var(--font); }
 /* 근육 자극 그림 */
 .muscle-card { display: grid; grid-template-columns: 1fr; gap: var(--sp-2); align-items: center; background: var(--surface-2); border-radius: var(--radius-sm); padding: var(--sp-3); margin-top: var(--sp-2); }
