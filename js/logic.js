@@ -143,6 +143,15 @@ const Logic = (() => {
     return code('02054');
   }
   const WARMUP = code('17350');
+  // 준비운동 종류 (가벼운 강도만, MET는 위 Compendium 코드)
+  const WARMUP_OPTIONS = [
+    Object.assign({ id: 'walk', name: '트레드밀 걷기', note: '평지 시속 5~5.5km' }, code('17350')),
+    Object.assign({ id: 'bike', name: '실내 자전거', note: '가볍게 60W 정도' }, code('01216')),
+    Object.assign({ id: 'elliptical', name: '일립티컬', note: '보통 강도' }, code('02048')),
+    Object.assign({ id: 'rower', name: '로잉머신', note: '100W 미만' }, code('02071')),
+    Object.assign({ id: 'calis', name: '맨손 체조', note: '가볍게 몸 풀기' }, code('02024')),
+  ];
+  const warmupOpt = id => WARMUP_OPTIONS.find(o => o.id === id) || WARMUP_OPTIONS[0];
 
   // 칼로리: 총 소모(MET × 체중 × 시간) / 순소모(가만히 있을 때보다 더 쓴 열량 = (MET−1) × 체중 × 시간)
   const kcal = (met, kg, minutes) => met * kg * (minutes / 60);
@@ -220,18 +229,20 @@ const Logic = (() => {
     PK: { name: '플랭크 (쉬는 날)', parts: '복부(코어)', area: [], list: ['plank'], skipBeginner: [] },
   };
 
-  // 매일 마무리 (v14): 근력 → 복근 → 플랭크 → 유산소
-  //  복근은 운동한 순서대로 A·B를 번갈아 함 (A: 윗몸일으키기 / B: 누워서 다리 들기 + 데드버그)
+  // 매일 마무리 (v15): 근력 → 복근 → 플랭크 → 유산소
+  //  복근은 운동할 때마다 1가지씩 차례로 돌아감 (데드버그 → 누워서 레그레이즈 → 리버스 크런치)
   //  step: 목표를 모든 세트 채우면 다음번에 늘리는 폭 (0이면 고정)
-  const DAILY_ABS = { A: { name: '복근 A', list: ['situp'] }, B: { name: '복근 B', list: ['lying_leg_raise', 'dead_bug'] } };
+  const DAILY_ABS = ['dead_bug', 'lying_leg_raise', 'reverse_crunch'];
   const DAILY = {
-    situp: { sets: 2, start: 10, step: 2 },
-    lying_leg_raise: { sets: 2, start: 10, step: 0 },
-    dead_bug: { sets: 2, start: 10, step: 0 },
+    dead_bug: { sets: 2, start: 10, step: 2 },
+    lying_leg_raise: { sets: 2, start: 10, step: 2 },
+    reverse_crunch: { sets: 3, start: 10, step: 2 },
     plank: { sets: 1, start: 30, step: 5 },
+    situp: { sets: 2, start: 10, step: 2 },   // v14 기록용 (순환에서는 뺌)
   };
-  const dailyList = turn => [...DAILY_ABS[turn === 'B' ? 'B' : 'A'].list, 'plank'];
-  const dailyLabel = (id, turn) => id === 'plank' ? '플랭크' : DAILY_ABS[turn === 'B' ? 'B' : 'A'].name;
+  const absIndex = turn => ((Math.floor(+turn) || 0) % DAILY_ABS.length + DAILY_ABS.length) % DAILY_ABS.length;
+  const dailyList = turn => [DAILY_ABS[absIndex(turn)], 'plank'];
+  const dailyLabel = (id, turn) => id === 'plank' ? '플랭크' : `복근 ${absIndex(turn) + 1}/${DAILY_ABS.length}`;
   const dailyTarget = (id, next = {}) => (next['daily:' + id] ? next['daily:' + id].reps : DAILY[id].start);
   function dailyPresc(ex, level, R, target) {
     return Object.assign(prescription(ex, level, R), { sets: DAILY[ex.id].sets, lo: target, hi: target });
@@ -516,10 +527,10 @@ const Logic = (() => {
   //  ④ 감량 중 시간이 모자라면 유산소를 다음 날로 미루지 않고 작은 운동 세트부터 줄여 유산소 최소 시간을 확보
   //  ⑤ 그래도 못 채운 열량은 '식단으로' 표시
   // =========================================================
-  function sessionPlan({ profile, dayKey, subs = {}, adds = {}, next = {}, intervalsThisWeek = 0, cardioSettings, wk = null, absTurn = 'A' }) {
+  function sessionPlan({ profile, dayKey, subs = {}, adds = {}, next = {}, intervalsThisWeek = 0, cardioSettings, wk = null, absTurn = 0, warmEx = 'walk' }) {
     const R = rules(profile), kg = profile.weight, level = profile.level;
     const g = goalCheck(profile, R);
-    const warmMin = 7, warmNet = netKcal(WARMUP.met, kg, warmMin);
+    const warmMin = 7, warmNet = netKcal(warmupOpt(warmEx).met, kg, warmMin);
     const daily = dailyList(absTurn);
     const items = dayExercises(dayKey, level, subs, adds, wk).filter(id => !daily.includes(id)).map(id => {
       const ex = EX[id], presc = prescription(ex, level, R);
@@ -746,7 +757,7 @@ const Logic = (() => {
     BODY_FIELDS, bodyAssess, fatPlan, stairMET, STAIR_TARGET, stairFpm, VARIANTS, HOLIDAYS, weekIndex, variantFor, baseInDay, REGIONS, setsByRegion, weekVolume, rules, bmr, goalCheck, DAYS, cycle, splitNote, weekPlan, dayExercises, isLowerDay,
     prescription, increment, weightStep, isWeighted, dropWeight, nextRec, calibrated, estMinutes,
     CARDIO_INT, cardioIntensity, cardioDefaults, cardioMinutes, cardioNext, hrRange, sessionPlan,
-    DAILY_ABS, DAILY, dailyList, dailyLabel, dailyTarget, dailyPresc, dailyNext,
-    MET_CODES, strengthMET, cardioMET, acsmTreadmill, acsmBike, WARMUP, kcal, netKcal,
+    DAILY_ABS, DAILY, absIndex, dailyList, dailyLabel, dailyTarget, dailyPresc, dailyNext,
+    MET_CODES, strengthMET, cardioMET, acsmTreadmill, acsmBike, WARMUP, WARMUP_OPTIONS, warmupOpt, kcal, netKcal,
   };
 })();

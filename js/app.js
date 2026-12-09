@@ -156,7 +156,7 @@ const currentCycle = () => Logic.cycle(S.profile.freq, S.profile.level);
 const nextDayKey = () => { const c = currentCycle(); return c[S.routine.pointer % c.length]; };
 const subs = () => S.routine.subs || {};
 const adds = () => S.routine.adds || {};   // 코스에 직접 추가한 운동
-const absTurn = () => (S.routine && S.routine.absTurn === 'B' ? 'B' : 'A');   // 이번 복근 차례 (A·B 번갈아)
+const absTurn = () => Logic.absIndex(S.routine && S.routine.absIdx);   // 이번 복근 차례 (3가지 중 몇 번째)
 const curWk = (offset = 0) => rules().rotateVariants ? Logic.weekIndex() + offset : null;   // 기구 변형용 주 번호
 const sinceMonday = r => new Date(r.date).getTime() >= mondayStart();
 function sessionsThisWeek() { const ids = new Set(); [...S.strength, ...S.cardio].filter(r => sinceMonday(r) && !r.extra).forEach(r => ids.add(r.sessionId)); return ids.size; }
@@ -169,7 +169,7 @@ function cardioSettings(exId, intensity) {
   return saved ? Object.assign({}, saved.set) : Logic.cardioDefaults(EX[exId], intensity);
 }
 function planToday() {
-  return Logic.sessionPlan({ profile: S.profile, dayKey: nextDayKey(), subs: subs(), adds: adds(), wk: curWk(), next: S.next, intervalsThisWeek: intervalsThisWeek(), cardioSettings, absTurn: absTurn() });
+  return Logic.sessionPlan({ profile: S.profile, dayKey: nextDayKey(), subs: subs(), adds: adds(), wk: curWk(), next: S.next, intervalsThisWeek: intervalsThisWeek(), cardioSettings, absTurn: absTurn(), warmEx: S.profile.warmPref });
 }
 
 // 같은 부위 48시간 휴식 확인
@@ -419,7 +419,7 @@ RENDER.routine = () => {
       <div class="card-title">분할 순서 <span class="side">이번 주 ${done}회 완료</span></div>
       <div class="row wrap" style="gap:6px">${week.map((k, i) => `<span class="tag ${i < done ? 'success' : i === done ? 'primary' : ''}">${Logic.DAYS[k].name.split(' ')[0]}</span>${i < week.length - 1 ? '<span class="muted xs">→</span>' : ''}`).join('')}</div>
       <p class="small" style="margin-bottom:0">${Logic.splitNote(p.freq, p.level)}</p>
-      <p class="small" style="margin-bottom:0">💪 매일 근력 뒤에 <b>복근 → 플랭크 → 유산소</b> 순서로 해요. 복근은 한 번씩 번갈아요: A 윗몸일으키기 ${Logic.dailyTarget('situp', S.next)}회 × 2세트 / B 누워서 다리 들기 10회 × 2세트 + 데드버그 10회 × 2세트. 플랭크는 1세트 ${Logic.dailyTarget('plank', S.next)}초. <b>다음은 ${Logic.DAILY_ABS[absTurn()].name}</b>예요.</p>
+      <p class="small" style="margin-bottom:0">💪 매일 근력 뒤에 <b>복근 → 플랭크 → 유산소</b> 순서로 해요. 복근은 운동할 때마다 1가지씩 돌아가요: ${Logic.DAILY_ABS.map(id => `${EX[id].name} ${Logic.dailyTarget(id, S.next)}회 × ${Logic.DAILY[id].sets}세트`).join(' → ')}. 플랭크는 1세트 ${Logic.dailyTarget('plank', S.next)}초. <b>다음 복근은 ${EX[Logic.DAILY_ABS[absTurn()]].name}</b>예요.</p>
       ${rules().rotateVariants ? '<p class="small" style="margin-bottom:0">🔄 레그 컬(누워서↔앉아서), 레그프레스(앉아서↔45도), 스쿼트(봉 자유↔스미스머신), 벤치프레스(바벨↔덤벨)처럼 <b>기구·방법을 주마다 번갈아</b> 추천해요. 무게 기록과 다음 목표는 운동마다 따로 관리돼요. (설정 → 추천 기준 수치에서 끌 수 있어요)</p>' : ''}
       <p class="xs muted" style="margin-bottom:0">요일을 고정하지 않고 '다음 차례'로 돌아가요. 하루 빠져도 순서가 꼬이지 않아요.${done >= p.freq ? ' 이번 주 목표를 채웠어요!' : ''}</p>
     </div>
@@ -897,7 +897,7 @@ function makeItem(exId, setsCount, daily = null) {
 function startWorkout() {
   unlockAudio(); askNotify();
   const t = planToday();
-  S.workout = { id: Date.now(), start: Date.now(), dayKey: t.dayKey, phase: 'warmup', warm: { start: null, minutes: 0 }, items: t.items.map(it => makeItem(it.id, it.sets, it.daily)), idx: 0, cardio: null, showAlt: false, targetNet: t.targetNet, absTurn: absTurn() };
+  S.workout = { id: Date.now(), start: Date.now(), dayKey: t.dayKey, phase: 'warmup', warm: { start: null, minutes: 0, ex: Logic.warmupOpt(S.profile.warmPref).id }, items: t.items.map(it => makeItem(it.id, it.sets, it.daily)), idx: 0, cardio: null, showAlt: false, targetNet: t.targetNet, absTurn: absTurn() };
   saveDraft();
   go('workout');
 }
@@ -948,18 +948,22 @@ RENDER.workout = () => {
   if (w.phase === 'done') return go('summary');
   const d = Logic.DAYS[w.dayKey];
   const head = `<div class="row between"><span class="eyebrow">${d.name}</span><span class="row" style="gap:6px">${w.phase === 'strength' ? `<button class="btn small" data-act="exList">${w.showList ? '목록 닫기' : '☰ 운동 목록'}</button>` : ''}<button class="btn small" data-act="endEarly">운동 끝내기</button></span></div>
+    ${w.phase === 'strength' && S.rest && S.rest.min ? `<div class="rest-mini"><span>휴식 중 <b id="rest-mini-t">${mmss((S.rest.end - Date.now()) / 1000)}</b></span>
+      <span class="row" style="gap:6px"><button class="btn small" data-act="restSkip">휴식 끝</button><button class="btn small primary" data-act="restMax">휴식 화면</button></span></div>` : ''}
     ${w.phase === 'strength' && w.showList ? exListCard() : ''}
     ${w.phase === 'strength' && isRevisit() ? `<div class="notice info slim" style="display:flex;justify-content:space-between;align-items:center;gap:8px"><span>앞에서 한 운동을 고치는 중이에요.</span><button class="btn small primary" data-act="backToFront">${w.returnPhase ? (w.returnPhase === 'cardio' ? '유산소로 돌아가기' : '요약으로 돌아가기') : '하던 운동으로'}</button></div>` : ''}`;
 
   if (w.phase === 'warmup') {
+    const wo = Logic.warmupOpt(w.warm.ex);
     $('#scr-workout').innerHTML = `${head}
       <h1>준비운동</h1>
       <div class="card">
-        <p style="margin-top:0">가벼운 유산소 <b>5~10분</b>으로 몸을 데워요.</p>
-        <p class="small muted">예: 트레드밀 평지 걷기 시속 5~6km, 실내 자전거 가볍게</p>
+        <p style="margin-top:0">가벼운 유산소 <b>5~10분</b>으로 몸을 데워요. 무엇을 하는지 고르면 칼로리를 계산해요.</p>
+        <div class="choice wrap2">${Logic.WARMUP_OPTIONS.map(o => `<button class="${o.id === wo.id ? 'on' : ''}" data-act="warmEx" data-val="${o.id}">${o.name}</button>`).join('')}</div>
+        <p class="xs muted" style="margin:var(--sp-2) 0 0">${wo.note} · MET ${wo.met} · 5분이면 약 ${kc(Logic.kcal(wo.met, S.profile.weight, 5))}kcal</p>
         <div class="timer" id="warm-timer">${w.warm.start ? mmss((Date.now() - w.warm.start) / 1000) : '0:00'}</div>
         ${w.warm.start ? '' : '<button class="btn" data-act="warmStart">타이머 시작</button>'}
-        <p class="xs muted center" style="margin-bottom:0">타이머 없이 완료하면 5분으로 기록돼요.</p>
+        <p class="xs muted center" style="margin-bottom:0">5분이 되면 진동·소리로 알려 드려요. 타이머 없이 완료하면 5분으로 기록돼요.</p>
       </div>
       ${actionBar('<button class="btn" data-act="warmSkip">건너뛰기</button><button class="btn primary big" data-act="warmDone">준비운동 완료</button>')}`;
     return;
@@ -988,6 +992,7 @@ RENDER.workout = () => {
     return `<div class="set-row current">
       <div class="head"><b>${i + 1}세트 · 지금</b><span>추천 ${recTxt}</span></div>
       ${weighted ? ctlRow(ex.assist ? '보조 무게' : '중량', stepper('setW', fmt(s.w), 'kg', `data-i="${i}"`, 'inSetW')) : ''}
+      ${unit === '초' ? stopwatchHtml(it, i) : ''}
       ${ctlRow(unit === '초' ? '시간' : '횟수', stepper('setR', s.r, unit, `data-i="${i}" data-step="${it.presc.repStep}"`, 'inSetR'))}
     </div>`;
   }).join('');
@@ -1036,10 +1041,67 @@ function adjustSet(field, i, d, step) {
   else setSetValue('r', i, s.r + d * step);
 }
 
+// 초 단위 운동(플랭크 등) 스톱워치: 시작 누르면 3초 준비 → 시간 재기, 목표 도달 시 진동·소리, 멈추면 기록에 넣음
+const SW_READY = 3000;
+const swOf = (it, i) => (it.sw && it.sw.set === i ? it.sw : null);
+function swElapsed(sw) { return sw ? sw.acc + (sw.start ? Math.max(0, Date.now() - sw.start) : 0) : 0; }
+function stopwatchHtml(it, i) {
+  const sw = swOf(it, i), run = !!(sw && sw.start), el = swElapsed(sw) / 1000;
+  const ready = run && Date.now() < sw.start;
+  const target = it.presc.lo;
+  const btns = run ? '<button class="btn primary big" data-act="swStop">멈추고 기록</button>'
+    : el > 0 ? '<button class="btn" data-act="swReset">다시</button><button class="btn primary" data-act="swStart">계속</button>'
+    : '<button class="btn primary big" data-act="swStart">스톱워치 시작</button>';
+  return `<div class="center" style="margin:var(--sp-2) 0">
+    <div class="timer" id="sw-timer" style="${el >= target ? 'color:var(--success)' : ''}">${ready ? `준비 ${Math.ceil((sw.start - Date.now()) / 1000)}` : mmss(el)}</div>
+    <p class="xs muted" id="sw-note" style="margin:0 0 var(--sp-2)">${el >= target ? `목표 ${target}초 달성! 버틸 수 있으면 계속 버텨도 돼요` : `목표 ${target}초 · 시작을 누르면 3초 뒤부터 재요`}</p>
+    <div class="btn-row">${btns}</div></div>`;
+}
+function swStart() {
+  unlockAudio();
+  const it = curItem(), i = it.sets.findIndex(s => !s.done);
+  if (i < 0) return;
+  const sw = swOf(it, i) || { set: i, acc: 0, alerted: false };
+  sw.start = Date.now() + (sw.acc ? 0 : SW_READY);
+  it.sw = sw; saveDraft(); rerender();
+}
+function swStop(render = true) {
+  const it = curItem(), sw = it.sw;
+  if (!sw || !sw.start) return;
+  if (Date.now() >= sw.start) sw.acc += Date.now() - sw.start;
+  sw.start = null;
+  const sec = Math.round(sw.acc / 1000);
+  if (sec > 0) { for (let k = sw.set; k < it.sets.length; k++) if (!it.sets[k].done) it.sets[k].r = sec; }
+  saveDraft(); if (render) rerender();
+}
+function swTick() {
+  const it = curItem(), sw = it && it.sw;
+  if (!sw || !sw.start) return;
+  const t = $('#sw-timer'); if (!t) return;
+  const now = Date.now();
+  if (now < sw.start) {
+    const n = Math.ceil((sw.start - now) / 1000);
+    if (t.textContent !== `준비 ${n}`) { t.textContent = `준비 ${n}`; beep(1); }
+    return;
+  }
+  if (t.textContent.startsWith('준비')) { vibrate(200); beep(2); }
+  const el = swElapsed(sw) / 1000;
+  t.textContent = mmss(el);
+  if (el >= it.presc.lo) {
+    t.style.color = 'var(--success)';
+    if (!sw.alerted) {
+      sw.alerted = true; saveDraft();
+      vibrate([400, 150, 400]); beep(3);
+      const n = $('#sw-note'); if (n) n.textContent = `목표 ${it.presc.lo}초 달성! 버틸 수 있으면 계속 버텨도 돼요`;
+    }
+  }
+}
+
 function setDone() {
   if (!S.workout || S.workout.phase !== 'strength') return;
   unlockAudio();
   const it = curItem();
+  if (it.sw && it.sw.start) swStop(false);   // 스톱워치가 돌고 있으면 멈추고 그 시간으로 기록
   const i = it.sets.findIndex(s => !s.done);
   if (i < 0) return;
   it.sets[i].done = true;
@@ -1070,6 +1132,7 @@ function renderRest() {
     <div class="ring"><svg viewBox="0 0 100 100"><circle class="track" cx="50" cy="50" r="44"/><circle class="prog" id="rest-ring" cx="50" cy="50" r="44" stroke-dasharray="276.5" stroke-dashoffset="0"/></svg><div class="timer" id="rest-timer">${mmss(left)}</div></div>
     <div class="btn-row"><button class="btn big" data-act="restAdj" data-d="-30">−30초</button><button class="btn big" data-act="restAdj" data-d="30">+30초</button></div>
     <button class="btn primary big" data-act="restSkip" style="margin-top:var(--sp-3)">건너뛰기</button>
+    <button class="btn" data-act="restMin" style="margin-top:var(--sp-3)">운동 화면 보기 (자세 영상·세트·횟수 조정)</button>
     <p class="xs muted center" style="margin-top:var(--sp-4)">10초 전에 짧게, 끝나면 <b>진동 3초 + 소리 + 화면 팝업</b>으로 알려 드려요.<br>휴대폰 상태표시줄에도 남은 시간이 보여요.</p>`;
   updateRestRing();
 }
@@ -1077,12 +1140,15 @@ function updateRestRing() {
   if (!S.rest) return;
   const left = Math.max(0, (S.rest.end - Date.now()) / 1000);
   const t = $('#rest-timer'); if (t) t.textContent = mmss(left);
+  const m = $('#rest-mini-t'); if (m) m.textContent = mmss(left);
   const r = $('#rest-ring'); if (r) r.setAttribute('stroke-dashoffset', (276.5 * (1 - left / Math.max(S.rest.total, left))).toFixed(1));
 }
 function endRest(alert) {
+  const wasMin = S.rest && S.rest.min;
   S.rest = null;
   clearRestNotify();
   $('#ovl-rest').classList.remove('active');
+  if (wasMin && S.screen === 'workout') rerender();
   if (alert) {
     const it = S.workout && S.workout.items && curItem();
     const n = it ? it.sets.findIndex(s => !s.done) + 1 : 0;
@@ -1180,7 +1246,7 @@ function advanceItem() {
 // 지금까지 실제로 쓴 순소모(준비운동 + 근력)
 function doneNetSoFar() {
   const w = S.workout, kg = S.profile.weight;
-  let n = w.warm.minutes > 0 ? Logic.netKcal(Logic.WARMUP.met, kg, w.warm.minutes) : 0;
+  let n = w.warm.minutes > 0 ? Logic.netKcal(Logic.warmupOpt(w.warm.ex).met, kg, w.warm.minutes) : 0;
   w.items.forEach(it => {
     const sets = it.sets.filter(s => s.done);
     if (!sets.length) return;
@@ -1343,7 +1409,7 @@ function sessionCalc() {
   const rows = [];
   let total = 0, net = 0;
   const addRow = (o, met, min) => { const k = Logic.kcal(met, kg, min), n = Logic.netKcal(met, kg, min); total += k; net += n; rows.push(Object.assign(o, { kcal: k, net: n, met, min })); };
-  if (w.warm.minutes > 0) addRow({ name: '준비운동', detail: `${w.warm.minutes}분`, warm: true }, Logic.WARMUP.met, w.warm.minutes);
+  if (w.warm.minutes > 0) { const wo = Logic.warmupOpt(w.warm.ex); addRow({ name: '준비운동', detail: `${wo.name} ${w.warm.minutes}분`, warm: true }, wo.met, w.warm.minutes); }
   w.items.forEach(it => {
     const ex = EX[it.exId];
     const sets = it.sets.filter(s => s.done);
@@ -1392,7 +1458,12 @@ async function saveSession() {
   const base = Object.assign({ date, sessionId: w.id, dayKey: w.dayKey, sessionMin: s.minutes }, w.plankOnly ? { extra: true } : {});
   for (const r of s.rows) {
     if (r.skipped) continue;
-    if (r.warm) { await DB.put('cardio', Object.assign({}, base, { exId: 'warmup', warmup: true, minutes: w.warm.minutes, kcal: Math.round(r.kcal), net: Math.round(r.net) })); continue; }
+    if (r.warm) {
+      const wo = Logic.warmupOpt(w.warm.ex);
+      await DB.put('cardio', Object.assign({}, base, { exId: 'warmup', warmup: true, warmEx: wo.id, warmName: wo.name, met: wo.met, minutes: w.warm.minutes, kcal: Math.round(r.kcal), net: Math.round(r.net) }));
+      if (S.profile.warmPref !== wo.id) { S.profile.warmPref = wo.id; await DB.put('profile', S.profile); }   // 다음에도 이걸로
+      continue;
+    }
     if (r.cardio) continue;
     const it = r.it;
     await DB.put('strength', Object.assign({}, base, { exId: it.exId, sets: it.sets.filter(x => x.done).map(x => ({ w: x.w, r: x.r })), unit: it.presc.unit, rating: it.rating, calib: it.calib, minutes: Math.round(r.min), kcal: Math.round(r.kcal), net: Math.round(r.net), met: r.met }));
@@ -1413,8 +1484,8 @@ async function saveSession() {
   }
   if (!w.plankOnly) {
     S.routine.pointer += 1;
-    // 복근을 했으면 다음엔 다른 쪽 (A↔B)
-    if (w.items.some(it => it.daily && it.exId !== 'plank' && it.sets.some(x => x.done))) S.routine.absTurn = (w.absTurn || absTurn()) === 'A' ? 'B' : 'A';
+    // 복근을 했으면 다음엔 다음 차례 운동
+    if (w.items.some(it => it.daily && it.exId !== 'plank' && it.sets.some(x => x.done))) S.routine.absIdx = Logic.absIndex((w.absTurn != null ? w.absTurn : absTurn()) + 1);
   }
   await DB.put('routine', S.routine);
   S.workout = null; saveDraft(); keepAwake(false);
@@ -1437,7 +1508,7 @@ RENDER.records = () => {
   });
   const list = Object.values(sessions).sort((a, b) => b.date.localeCompare(a.date));
   const rowHtml = r => {
-    if (r.warmup) return `<div class="item"><span class="title">준비운동</span><span class="side">${r.minutes}분</span></div>`;
+    if (r.warmup) return `<div class="item"><span class="title">준비운동${r.warmName ? ` · ${r.warmName}` : ''}</span><span class="side">${r.minutes}분${r.kcal ? `<br>${kc(r.kcal)}kcal` : ''}</span></div>`;
     const ex = EX[r.exId];
     if (!ex) return r.exId;
     if (ex.cardio) return `<div class="item"><span class="title">${ex.name}</span><span class="side">${r.minutes}분${r.km ? `<br>${fmt(r.km)}km` : ''}${r.floors ? `<br>${r.floors}층` : ''}</span><span class="sub">${Logic.CARDIO_INT[r.intensity].name}${r.avgSpeed ? ` · 평균 시속 ${fmt(r.avgSpeed)}km` : ''}${r.level ? ` · 레벨 ${r.level}` : ''}${r.mets ? ` · METs ${r.mets}` : ''}${r.floorsPerMin ? ` · 분당 ${fmt(r.floorsPerMin)}층` : ''}${r.incline ? ` · 경사 ${fmt(r.incline)}%` : ''}${r.rating ? ' · ' + RATINGS[r.rating] : ''}</span></div>`;
@@ -1703,12 +1774,18 @@ const ACT = {
   resume: () => go(S.workout.phase === 'cardio' ? 'cardio' : S.workout.phase === 'done' ? 'summary' : 'workout'),
   discardDraft: () => { if (confirm('진행 중인 운동을 취소할까요? 기록은 저장되지 않아요.')) { S.workout = null; saveDraft(); rerender(); } },
   revert: el => revertSub(el.dataset.orig),
+  warmEx: el => { S.workout.warm.ex = el.dataset.val; saveDraft(); rerender(); },
+  restMin: () => { if (!S.rest) return; S.rest.min = true; $('#ovl-rest').classList.remove('active'); rerender(); window.scrollTo(0, 0); },
+  restMax: () => { if (!S.rest) return; S.rest.min = false; renderRest(); $('#ovl-rest').classList.add('active'); },
   warmStart: () => { S.workout.warm.start = Date.now(); saveDraft(); rerender(); },
   warmDone: () => { const w = S.workout; w.warm.minutes = w.warm.start ? Math.max(1, Math.round((Date.now() - w.warm.start) / 60000)) : 5; w.phase = 'strength'; saveDraft(); go('workout'); },
   warmSkip: () => { S.workout.warm.minutes = 0; S.workout.phase = 'strength'; saveDraft(); go('workout'); },
   setW: el => adjustSet('w', +el.dataset.i, +el.dataset.d, +el.dataset.step),
   setR: el => adjustSet('r', +el.dataset.i, +el.dataset.d, +el.dataset.step),
   setDone,
+  swStart: () => swStart(),
+  swStop: () => swStop(),
+  swReset: () => { const it = curItem(); it.sw = null; saveDraft(); rerender(); },
   addSet: () => { const it = curItem(); const last = it.sets[it.sets.length - 1]; it.sets.push({ w: last.w, r: last.r, done: false }); saveDraft(); rerender(); },
   toEval: () => go('eval'),
   startPlank,
@@ -1867,7 +1944,11 @@ setInterval(() => {
   }
   const w = S.workout;
   if (!w) return;
-  if (S.screen === 'workout' && w.phase === 'warmup' && w.warm.start) { const t = $('#warm-timer'); if (t) t.textContent = mmss((Date.now() - w.warm.start) / 1000); }
+  if (w.phase === 'warmup' && w.warm.start) {
+    const t = $('#warm-timer'); if (t && S.screen === 'workout') t.textContent = mmss((Date.now() - w.warm.start) / 1000);
+    if (!w.warm.alerted && Date.now() - w.warm.start >= 5 * 60000) { w.warm.alerted = true; saveDraft(); strongAlert('준비운동 5분 완료!', '준비운동 완료를 누르고 근력 운동을 시작하세요'); }
+  }
+  if (S.screen === 'workout' && w.phase === 'strength' && !S.rest) swTick();
   if (S.screen === 'cardio' && w.cardio && w.cardio.runStart) {
     const c = w.cardio, el = cardioElapsed(c);
     const t = $('#c-timer'); if (t) t.textContent = mmss(el);

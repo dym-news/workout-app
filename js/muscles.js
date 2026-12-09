@@ -42,6 +42,7 @@ const MUSCLE = (() => {
     plank: { main: ['abs', 'obliques'], sub: ['glutes', 'quads', 'front_delt'], feel: '배 앞쪽과 옆구리가 단단하게 버텨야 해요. 엉덩이·허벅지·어깨 주변은 보조로 힘이 들어가요. 허리 아래쪽이 아프면 엉덩이가 처진 거예요.' },
     situp: { main: ['abs'], sub: ['obliques'], feel: '배가 말리며 조이는 느낌이에요. 목이나 허리가 아프면 범위를 줄이세요.' },
     lying_leg_raise: { main: ['abs'], sub: ['obliques'], feel: '아랫배가 버티며 당겨요. 허리가 뜨면 범위를 줄이세요.' },
+    reverse_crunch: { main: ['abs'], sub: ['obliques'], feel: '아랫배가 말려 올라가며 조여요. 다리 반동이 아니라 배 힘으로 골반을 들어요.' },
     crunch: { main: ['abs'], sub: ['obliques'], feel: '배 윗부분이 접히며 조이는 느낌이에요. 목이 아프면 손을 가슴에 두세요.' },
     hanging_leg: { main: ['abs'], sub: ['obliques', 'forearm'], feel: '아랫배가 말려 올라가는 느낌이에요.' },
     // ---- 2단계 추가 운동 ----

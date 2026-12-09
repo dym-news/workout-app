@@ -19,6 +19,13 @@
   --figure: #e9edf5;        /* 운동 그림 몸 선 */
   --figure-far: #6c7587;    /* 운동 그림 뒤쪽 팔다리 */
   --figure-prop: #5b8cff;   /* 운동 그림 기구 */
+  --fig-skin: #e9b993;      /* 운동 그림 사람: 피부 */
+  --fig-shirt: #dfe4ec;     /* 운동 그림 사람: 티셔츠 */
+  --fig-shorts: #566074;    /* 운동 그림 사람: 반바지 */
+  --fig-shoe: #9aa3b5;      /* 운동 그림 사람: 신발 */
+  --fig-hair: #4a3a2f;      /* 운동 그림 사람: 머리카락 */
+  --fig-eye: #2a2420;       /* 운동 그림 사람: 눈 */
+  --fig-far-shade: .62;     /* 운동 그림 뒤쪽 팔다리 어둡게 (1 = 그대로) */
   --muscle-main: #ff5c63;   /* 근육 그림: 주로 쓰는 근육 */
   --muscle-sub: #ffb3b6;    /* 근육 그림: 함께 쓰는 근육 */
   --good: #34c38f;          /* 판정: 정상 */
@@ -76,6 +83,13 @@
   --figure: #1d2330;
   --figure-far: #a3abba;
   --figure-prop: #2f6fe4;
+  --fig-skin: #e4ad85;
+  --fig-shirt: #46536b;
+  --fig-shorts: #1f2533;
+  --fig-shoe: #6b7487;
+  --fig-hair: #3b2e26;
+  --fig-eye: #1d1916;
+  --fig-far-shade: .72;
   --muscle-main: #e5484d;
   --muscle-sub: #f7b6b8;
   --good: #179c6b;
@@ -250,13 +264,16 @@ input::placeholder { color: var(--text-muted); font-weight: 400; }
 
 /* 운동 그림 */
 .figs { display: grid; grid-template-columns: 1fr 1fr; gap: var(--sp-2); }
+.figs.three { grid-template-columns: 1fr 1fr 1fr; gap: 6px; }
+.figs.three .fig { padding: 4px 2px 2px; }
 .fig { background: var(--surface-2); border-radius: var(--radius-sm); padding: var(--sp-2) var(--sp-2) var(--sp-1); text-align: center; }
 .fig svg { width: 100%; height: auto; display: block; }
 .fig .cap { font-size: var(--fs-xs); color: var(--text-muted); font-weight: 600; padding-bottom: 2px; }
-.fig-body, .fig-far { fill: none; stroke: var(--figure); stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; }
-.fig-far { stroke: var(--figure-far); }
-.fig-head { fill: var(--figure); }
-.fig-headtop { fill: var(--figure-far); stroke: var(--figure); stroke-width: 1.5; }
+/* 위에서 본 그림(직접 그린 그림)의 몸: 사람 그림과 같은 색 */
+.fig-body, .fig-far { fill: none; stroke: var(--fig-skin); stroke-width: 4.4; stroke-linecap: round; stroke-linejoin: round; }
+.fig-far { filter: brightness(var(--fig-far-shade)); }
+.fig-head { fill: var(--fig-shirt); }
+.fig-headtop { fill: var(--fig-hair); stroke: var(--fig-skin); stroke-width: 1.5; }
 .fig-prop { fill: none; stroke: var(--figure-prop); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .fig-prop.thick { stroke-width: 2.6; }
 .fig-pad { fill: none; stroke: var(--figure-prop); stroke-width: 5; stroke-linecap: round; opacity: .55; }
@@ -264,6 +281,13 @@ input::placeholder { color: var(--text-muted); font-weight: 400; }
 .fig-fill { fill: var(--figure-prop); }
 .fig-cable { fill: none; stroke: var(--figure-prop); stroke-width: 1.4; stroke-dasharray: 3 2; }
 .fig-arrow { fill: none; stroke: var(--warning); stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.fg-skin { fill: var(--fig-skin); }
+.fg-shirt { fill: var(--fig-shirt); }
+.fg-shorts { fill: var(--fig-shorts); }
+.fg-shoe { fill: var(--fig-shoe); }
+.fg-hair { fill: var(--fig-hair); }
+.fg-eye { fill: var(--fig-eye); }
+.fg-far { filter: brightness(var(--fig-far-shade)); }
 .fig-label { fill: var(--text-muted); font-size: 6.5px; font-family: var(--font); }
 /* 근육 자극 그림 */
 .muscle-card { display: grid; grid-template-columns: 1fr; gap: var(--sp-2); align-items: center; background: var(--surface-2); border-radius: var(--radius-sm); padding: var(--sp-3); margin-top: var(--sp-2); }
@@ -356,6 +380,9 @@ input[type=time] { width: 100%; min-height: 50px; padding: 0 var(--sp-3); border
 .timer { font-size: var(--fs-timer); font-weight: 800; text-align: center; line-height: 1.05; margin: var(--sp-4) 0; letter-spacing: -0.03em; }
 .overlay { position: fixed; inset: 0; background: var(--bg); z-index: 50; display: none; overflow-y: auto; }
 .overlay.active { display: block; }
+.rest-mini { position: sticky; top: 0; z-index: 20; display: flex; justify-content: space-between; align-items: center; gap: var(--sp-2);
+  margin: var(--sp-2) 0; padding: var(--sp-2) var(--sp-3); border-radius: var(--radius-sm); background: var(--primary-soft); border: 1px solid var(--primary); font-size: var(--fs-sm); backdrop-filter: blur(6px); }
+.rest-mini b { font-size: var(--fs-lg); color: var(--primary); }
 .overlay .inner { max-width: var(--max-w); margin: 0 auto; padding: var(--sp-6) var(--gutter); padding-top: calc(var(--sp-6) + env(safe-area-inset-top)); }
 .ring { width: 220px; height: 220px; margin: var(--sp-5) auto; position: relative; }
 .ring svg { width: 100%; height: 100%; transform: rotate(-90deg); }
