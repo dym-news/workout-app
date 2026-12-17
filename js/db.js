@@ -1,7 +1,7 @@
 /* 휴대폰 안 저장소(IndexedDB) — 설계서 7장의 6개 칸 */
 const DB = (() => {
   const NAME = 'workout-app';
-  const VERSION = 3; // 2: 인바디 기록 칸 추가 · 3: 식단 칸 추가
+  const VERSION = 5; // 2: 인바디 기록 칸 추가 · 3: 식단 칸 추가 · 4: 식사 기록·내 음식 칸 추가 · 5: 식단 계획·장보기 칸 추가 (기존 칸은 그대로)
   // 칸 이름: 내 정보, 내 루틴, 근력 기록, 유산소 기록, 체중 기록, 다음 추천값, 인바디
   const STORES = {
     profile: { keyPath: 'key' },
@@ -11,7 +11,11 @@ const DB = (() => {
     weight: { keyPath: 'date' },
     next: { keyPath: 'key' },
     body: { keyPath: 'date' },   // 인바디 기록
-    food: { keyPath: 'date' },   // 식단 기록 { date, items: [{ t: '08:30', name, kcal, p, q }] }
+    food: { keyPath: 'date' },   // 식단 기록 { date, items: [{ t: '08:30', name, kcal, p, q }] } — 예전 기록, 새로 쓰지 않음
+    mealLogs: { keyPath: 'id', autoIncrement: true }, // 식사 기록 1건씩 { date, time, meal, foodId, nameSnapshot, servings, amount, nutrients_snapshot, ... }
+    myFoods: { keyPath: 'id' },  // 직접 입력해 저장한 음식 { id: 'mine:…', name, basis, per: { kcal, carb_g, ... } }
+    mealPlans: { keyPath: 'id', autoIncrement: true },    // 식단 계획 { startDate, days, targetKcal, pattern, status, items: [...], constraints } (단계 7)
+    groceryLists: { keyPath: 'id', autoIncrement: true }, // 장보기 { planId, createdAt, lines: [{ name, g, group, checked }] } (단계 7)
   };
   let dbp = null;
 

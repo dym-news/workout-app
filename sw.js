@@ -1,12 +1,12 @@
 /* 인터넷 없이도 열리게 하는 파일 (서비스 워커)
    앱 파일을 고친 뒤에는 아래 VERSION 숫자를 하나 올리면 휴대폰에 새 버전이 반영됩니다. */
-const VERSION = 'v16';
+const VERSION = 'v24';
 const CACHE = 'workout-app-' + VERSION;
 const FILES = [
   './', './index.html', './css/design.css',
-  './js/db.js', './js/exercises.js', './js/photos.js', './js/guide.js', './js/guide2.js', './js/figures.js', './js/muscles.js', './js/logic.js', './js/foods.js', './js/app.js',
+  './js/db.js', './js/exercises.js', './js/photos.js', './js/guide.js', './js/guide2.js', './js/figures.js', './js/muscles.js', './js/logic.js', './js/foods.js', './js/data/foods-dish.js', './js/data/foods-ingr.js', './js/nutrition.js', './js/remind.js', './js/app.js', './js/meals.js', './js/data/kdri-2025.js', './js/analysis.js', './js/ai.js', './js/data/recipes.js', './js/recipes.js', './js/data/food-guide-2020.js', './js/plan.js',
   './manifest.webmanifest', './icons/icon.svg', './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png',
-  'https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js',
+  './js/vendor/chart.umd.js',
 ];
 
 // 운동 사진(js/photos.js 목록)도 미리 받아 둠 → 헬스장에서 인터넷이 안 돼도 보임
@@ -28,6 +28,25 @@ self.addEventListener('fetch', e => {
       return res;
     }).catch(() => caches.match(e.request, { ignoreSearch: true }).then(r => r || caches.match('./index.html')))
   );
+});
+
+// 식사 기록 잊음 알림: 앱이 닫혀 있어도 브라우저가 가끔 깨워 줄 때 확인 (안드로이드 크롬에 설치한 앱만, 시각은 브라우저가 정함)
+importScripts('./js/remind.js');
+function readDb() {
+  return new Promise((resolve, reject) => {
+    const req = indexedDB.open('workout-app');
+    req.onsuccess = () => {
+      const db = req.result, names = ['profile', 'mealLogs', 'food'].filter(n => db.objectStoreNames.contains(n));
+      const t = db.transaction(names, 'readonly'), out = {};
+      names.forEach(n => { const r = n === 'profile' ? t.objectStore(n).get('me') : t.objectStore(n).getAll(); r.onsuccess = () => { out[n] = r.result; }; });
+      t.oncomplete = () => { db.close(); resolve(out); }; t.onerror = () => reject(t.error);
+    };
+    req.onerror = () => reject(req.error);
+  });
+}
+self.addEventListener('periodicsync', e => {
+  if (e.tag !== 'meal-check') return;
+  e.waitUntil(readDb().then(d => d.profile ? Remind.notifyDue(self.registration, d.mealLogs, d.food, d.profile.mealRemind) : null).catch(() => null));
 });
 
 // 알림을 누르면 앱 화면으로 돌아가기

@@ -43,7 +43,7 @@ const ctlRow = (label, html) => `<div class="ctl-row"><span class="label">${labe
 // 화면 모드 전환 버튼 (처음 설정 화면에서도 사용)
 function themeToggle() {
   const light = document.documentElement.dataset.theme === 'light';
-  return `<button class="btn small" data-act="toggleTheme" aria-label="화면 모드 바꾸기">${light ? '🌙 다크 모드' : '☀️ 밝은 화면'}</button>`;
+  return `<button class="btn small" data-act="toggleTheme" aria-label="화면 모드 바꾸기">${light ? '어두운 화면' : '밝은 화면'}</button>`;
 }
 function actionBar(html) { return `<div class="action-bar"><div class="inner">${html}</div></div>`; }
 function vibrate(p) { try { navigator.vibrate && navigator.vibrate(p); } catch (e) { /* 지원 안 함 */ } }
@@ -139,6 +139,9 @@ async function loadAll() {
   S.weights = (await DB.all('weight')).sort((a, b) => a.date.localeCompare(b.date));
   S.body = (await DB.all('body')).sort((a, b) => a.date.localeCompare(b.date));
   S.food = (await DB.all('food')).sort((a, b) => a.date.localeCompare(b.date));
+  S.meals = await DB.all('mealLogs');     // 새 식사 기록 (단계 1)
+  S.myFoods = await DB.all('myFoods');    // 직접 입력해 저장한 음식
+  Nutri.setMine(S.myFoods);
 }
 function saveDraft() { try { if (S.workout) localStorage.setItem('workout-draft', JSON.stringify(S.workout)); else localStorage.removeItem('workout-draft'); } catch (e) { /* 저장 불가 */ } }
 function loadDraft() { try { const d = localStorage.getItem('workout-draft'); return d ? JSON.parse(d) : null; } catch (e) { return null; } }
@@ -419,8 +422,8 @@ RENDER.routine = () => {
       <div class="card-title">분할 순서 <span class="side">이번 주 ${done}회 완료</span></div>
       <div class="row wrap" style="gap:6px">${week.map((k, i) => `<span class="tag ${i < done ? 'success' : i === done ? 'primary' : ''}">${Logic.DAYS[k].name.split(' ')[0]}</span>${i < week.length - 1 ? '<span class="muted xs">→</span>' : ''}`).join('')}</div>
       <p class="small" style="margin-bottom:0">${Logic.splitNote(p.freq, p.level)}</p>
-      <p class="small" style="margin-bottom:0">💪 매일 근력 뒤에 <b>복근 → 플랭크 → 유산소</b> 순서로 해요. 복근은 운동할 때마다 1가지씩 돌아가요: ${Logic.DAILY_ABS.map(id => `${EX[id].name} ${Logic.dailyTarget(id, S.next)}회 × ${Logic.DAILY[id].sets}세트`).join(' → ')}. 플랭크는 1세트 ${Logic.dailyTarget('plank', S.next)}초. <b>다음 복근은 ${EX[Logic.DAILY_ABS[absTurn()]].name}</b>예요.</p>
-      ${rules().rotateVariants ? '<p class="small" style="margin-bottom:0">🔄 레그 컬(누워서↔앉아서), 레그프레스(앉아서↔45도), 스쿼트(봉 자유↔스미스머신), 벤치프레스(바벨↔덤벨)처럼 <b>기구·방법을 주마다 번갈아</b> 추천해요. 무게 기록과 다음 목표는 운동마다 따로 관리돼요. (설정 → 추천 기준 수치에서 끌 수 있어요)</p>' : ''}
+      <p class="small" style="margin-bottom:0">매일 근력 뒤에 <b>복근 → 플랭크 → 유산소</b> 순서로 해요. 복근은 운동할 때마다 1가지씩 돌아가요: ${Logic.DAILY_ABS.map(id => `${EX[id].name} ${Logic.dailyTarget(id, S.next)}회 × ${Logic.DAILY[id].sets}세트`).join(' → ')}. 플랭크는 1세트 ${Logic.dailyTarget('plank', S.next)}초. <b>다음 복근은 ${EX[Logic.DAILY_ABS[absTurn()]].name}</b>예요.</p>
+      ${rules().rotateVariants ? '<p class="small" style="margin-bottom:0">레그 컬(누워서↔앉아서), 레그프레스(앉아서↔45도), 스쿼트(봉 자유↔스미스머신), 벤치프레스(바벨↔덤벨)처럼 <b>기구·방법을 주마다 번갈아</b> 추천해요. 무게 기록과 다음 목표는 운동마다 따로 관리돼요. (설정 → 추천 기준 수치에서 끌 수 있어요)</p>' : ''}
       <p class="xs muted" style="margin-bottom:0">요일을 고정하지 않고 '다음 차례'로 돌아가요. 하루 빠져도 순서가 꼬이지 않아요.${done >= p.freq ? ' 이번 주 목표를 채웠어요!' : ''}</p>
     </div>
     ${week.map(dayCard).join('')}`;
@@ -538,7 +541,7 @@ function exOptBtn(e, act, attrs) {
 function exSearchBox(act, attrs = '', exclude = [], prefer = []) {
   const pref = prefer.filter(id => EX[id] && !exclude.includes(id));
   return `<div class="ex-search-box" data-sact="${act}" data-sattrs="${encodeURIComponent(attrs)}" data-sex="${exclude.join(',')}">
-    <input type="search" class="ex-search" placeholder="🔍 운동 검색 (예: 스쿼트, 덤벨, 가슴, 머신)" aria-label="운동 검색" style="margin-top:var(--sp-2)">
+    <input type="search" class="ex-search" placeholder="운동 검색 (예: 스쿼트, 덤벨, 가슴, 머신)" aria-label="운동 검색" style="margin-top:var(--sp-2)">
     <div class="ex-pref">${pref.length ? `<div class="small bold" style="margin-top:var(--sp-3)">추천</div>${pref.map(id => exOptBtn(EX[id], act, attrs)).join('')}` : ''}
       <details style="margin-top:var(--sp-3)"><summary class="small">전체 운동 목록 보기</summary>${EXERCISES.filter(e => !e.cardio && !exclude.includes(e.id)).map(e => exOptBtn(e, act, attrs)).join('')}</details></div>
     <div class="ex-res"></div></div>`;
@@ -747,14 +750,14 @@ function calendarCard(sessionList, rowHtml) {
     </div>`;
   }
   return `<div class="card">
-    <div class="card-title"><button class="btn small" data-act="calMove" data-d="-1" aria-label="지난달">◀</button>
-      <span>${Y}년 ${M}월</span><button class="btn small" data-act="calMove" data-d="1" aria-label="다음 달">▶</button></div>
+    <div class="card-title"><button class="btn small" data-act="calMove" data-d="-1" aria-label="지난달">‹</button>
+      <span>${Y}년 ${M}월</span><button class="btn small" data-act="calMove" data-d="1" aria-label="다음 달">›</button></div>
     <div class="grid3" style="margin-bottom:var(--sp-3)">
       <div class="stat"><div class="label">운동한 날</div><div class="value">${daysTrained}<small>일</small></div></div>
       <div class="stat"><div class="label">운동 시간</div><div class="value">${Math.floor(mMin / 60) ? Math.floor(mMin / 60) + '<small>시간 </small>' : ''}${mMin % 60}<small>분</small></div></div>
       <div class="stat"><div class="label">총 소모</div><div class="value">${kc(mKcal)}<small>kcal</small></div></div>
     </div>
-    ${streak > 0 ? `<div class="notice info slim" style="margin-top:0">🔥 <b>${streak}주 연속</b> 주 ${S.profile.freq}회 목표를 달성했어요!</div>` : ''}
+    ${streak > 0 ? `<div class="notice info slim" style="margin-top:0"><b>${streak}주 연속</b> 주 ${S.profile.freq}회 목표를 달성했어요!</div>` : ''}
     <div class="cal-head">${'월화수목금토일'.split('').map((x, i) => `<span class="${i === 6 ? 'sun' : i === 5 ? 'sat' : ''}">${x}</span>`).join('')}</div>
     <div class="cal">${cells.join('')}</div>
     <div class="legend" style="margin-top:var(--sp-2)"><span><i class="dot c-upper"></i>상체</span><span><i class="dot c-lower"></i>하체</span><span><i class="dot c-full"></i>전신</span><span>⚖ 체중·인바디</span></div>
@@ -947,7 +950,7 @@ RENDER.workout = () => {
   if (w.phase === 'cardio') return go('cardio');
   if (w.phase === 'done') return go('summary');
   const d = Logic.DAYS[w.dayKey];
-  const head = `<div class="row between"><span class="eyebrow">${d.name}</span><span class="row" style="gap:6px">${w.phase === 'strength' ? `<button class="btn small" data-act="exList">${w.showList ? '목록 닫기' : '☰ 운동 목록'}</button>` : ''}<button class="btn small" data-act="endEarly">운동 끝내기</button></span></div>
+  const head = `<div class="row between"><span class="eyebrow">${d.name}</span><span class="row" style="gap:6px">${w.phase === 'strength' ? `<button class="btn small" data-act="exList">${w.showList ? '목록 닫기' : '운동 목록'}</button>` : ''}<button class="btn small" data-act="endEarly">운동 끝내기</button></span></div>
     ${w.phase === 'strength' && S.rest && S.rest.min ? `<div class="rest-mini"><span>휴식 중 <b id="rest-mini-t">${mmss((S.rest.end - Date.now()) / 1000)}</b></span>
       <span class="row" style="gap:6px"><button class="btn small" data-act="restSkip">휴식 끝</button><button class="btn small primary" data-act="restMax">휴식 화면</button></span></div>` : ''}
     ${w.phase === 'strength' && w.showList ? exListCard() : ''}
@@ -1007,7 +1010,7 @@ RENDER.workout = () => {
     ${FIG.show(ex.id, { wrap: true, open: !it.sets.some(s => s.done) })}
     ${MUSCLE.card(ex.id)}
     <div class="row between" style="margin:var(--sp-3) 0">
-      <a href="${youtubeLink(ex)}" target="_blank" rel="noopener" class="small">▶ 유튜브 자세 영상</a>
+      <a href="${youtubeLink(ex)}" target="_blank" rel="noopener" class="small">유튜브 자세 영상</a>
       <span class="xs muted">${it.presc.sets}세트 × ${rangeTxt}${unit}${it.presc.sets > 1 ? ` · 휴식 ${it.presc.rest}초` : ''}</span>
     </div>
     ${it.daily ? `<div class="notice info slim">${dailyRuleText(it)}</div>` : ''}
@@ -1356,7 +1359,7 @@ RENDER.cardio = () => {
   const inp = (k, label, unit, ph, hint = '') => `<div class="field"><label for="cr-${k}">${label} <span class="muted">(${unit})</span></label>
     <input id="cr-${k}" type="number" inputmode="decimal" step="any" data-cres="${k}" value="${r[k] ?? ''}" placeholder="${ph}">${hint ? `<div class="hint">${hint}</div>` : ''}</div>`;
   $('#scr-cardio').innerHTML = `
-    <div class="row between"><span class="tag primary">유산소 · ${I.name}</span><span class="row" style="gap:6px"><button class="btn small" data-act="exListFrom">☰ 근력 고치기</button><button class="btn small" data-act="endEarly">운동 끝내기</button></span></div>
+    <div class="row between"><span class="tag primary">유산소 · ${I.name}</span><span class="row" style="gap:6px"><button class="btn small" data-act="exListFrom">근력 고치기</button><button class="btn small" data-act="endEarly">운동 끝내기</button></span></div>
     <h1 style="margin-top:var(--sp-3)">${ex.name}</h1>
     <p class="small muted" style="margin-top:-8px">${c.reason}</p>
     <div class="choice wrap2" style="margin-bottom:var(--sp-3)">${I.allowed.map(id => `<button class="${id === c.exId ? 'on' : ''}" data-act="cardioEx" data-val="${id}">${EX[id].name}</button>`).join('')}</div>
@@ -1446,7 +1449,7 @@ RENDER.summary = () => {
         <span class="sub">${r.detail}${r.met && !r.cardio ? ` · MET ${r.met}` : ''}</span></div></li>`).join('')}</ul>
     </div>
     <p class="xs muted">총 소모 = MET × 체중 × 시간. 순소모는 가만히 있을 때보다 운동으로 더 쓴 열량((MET−1) × 체중 × 시간)이에요. 모두 추정치예요.</p>
-    <button class="btn" data-act="exListFrom" style="margin-bottom:var(--sp-2)">☰ 근력 운동 고치기 (횟수·무게·세트 추가)</button>
+    <button class="btn" data-act="exListFrom" style="margin-bottom:var(--sp-2)">근력 운동 고치기 (횟수·무게·세트 추가)</button>
     <button class="btn danger" data-act="discardSession">저장하지 않고 나가기</button>
     ${actionBar('<button class="btn primary big" data-act="saveSession">저장</button>')}`;
 };
@@ -1656,7 +1659,7 @@ function renderDict() {
     <details class="card tight" style="background:var(--surface-2)"><summary><span>${ex.name} <span class="small muted">· ${EQUIP_NAME[ex.equip]}</span></span></summary>
       ${FIG.show(ex.id)}
       ${MUSCLE.card(ex.id)}
-      <p class="small"><a href="${youtubeLink(ex)}" target="_blank" rel="noopener">▶ 유튜브에서 자세 영상 보기</a></p>
+      <p class="small"><a href="${youtubeLink(ex)}" target="_blank" rel="noopener">유튜브에서 자세 영상 보기</a></p>
       ${FIG.hasGuide(ex.id) ? '' : `<p class="small bold" style="margin-bottom:0">추천 자세</p><ul class="small">${ex.tips.map(t => `<li>${t}</li>`).join('')}</ul>
       <p class="small bold" style="margin-bottom:0;color:var(--danger)">주의 자세</p><ul class="small">${ex.cautions.map(t => `<li>${t}</li>`).join('')}</ul>`}
       <div class="kv small"><span>대체 운동</span><span style="white-space:normal">${ex.alts.map(a => EX[a].name).join(', ')}</span>
@@ -1685,6 +1688,8 @@ function importBackup() {
     try {
       const obj = JSON.parse(await file.text());
       if (S.profile && !confirm('지금 기록을 지우고 백업 파일 내용으로 바꿀까요?')) return;
+      // 새 식사 기록 칸이 없는 예전 백업이면, 폰에 있는 새 식사 기록이 지워짐을 한 번 더 알림
+      if (obj && obj.data && !obj.data.mealLogs && (S.meals || []).length && !confirm(`이 백업 파일은 새 식사 기록 기능 전에 만든 것이라, 지금 폰에 있는 식사 기록 ${S.meals.length}개가 지워져요. 그래도 불러올까요?`)) return;
       await DB.importAll(obj);
       await loadAll();
       applyTheme();
@@ -1812,13 +1817,6 @@ const ACT = {
   recAddSetDel: el => { const f = S.form.recAdd; if (f.sets.length <= 1) return; f.sets.splice(+el.dataset.i, 1); rerender(); },
   recAddSave: () => recAddSave(),
   fatApply: el => fatApply(el.dataset.mode),
-  foodAdd: el => { const f = FOODS.find(x => x.id === el.dataset.id); toast(`${f.name} 넣었어요`); foodPush({ name: f.name, unit: f.unit, kcal: f.kcal, p: f.p }); },
-  foodQuick: el => { toast(`${el.dataset.name} 넣었어요`); foodPush({ name: el.dataset.name, kcal: +el.dataset.kcal, p: +el.dataset.p }); },
-  foodCustom: () => {
-    const name = ($('#fc-name').value || '').trim(), k = num($('#fc-kcal').value), p = num($('#fc-p').value) || 0;
-    if (!name || k == null) { toast('음식 이름과 칼로리를 넣어 주세요'); return; }
-    S.form.foodCustom = false; foodPush({ name, kcal: Math.round(k), p });
-  },
   foodQ: el => foodSave(items => { const x = items[+el.dataset.i]; x.q = Math.max(0.5, Math.round(((x.q || 1) + (+el.dataset.d)) * 10) / 10); }),
   foodDel: el => foodSave(items => { items.splice(+el.dataset.i, 1); }),
   foodMove: el => { const d = +el.dataset.d; if (!d) S.form.foodDate = null; else { const t = new Date((S.form.foodDate || ymd()) + 'T12:00:00'); t.setDate(t.getDate() + d); const k = ymd(t); S.form.foodDate = k >= ymd() ? null : k; } S.form.foodTime = nowHM(); rerender(); },
@@ -1968,12 +1966,14 @@ setInterval(() => {
 const nowHM = () => { const d = new Date(); return `${pad2(d.getHours())}:${pad2(d.getMinutes())}`; };
 const foodDay = date => (S.food || []).find(f => f.date === date) || { date, items: [] };
 const itemKcal = x => Math.round(x.kcal * (x.q || 1));
-const dayKcal = date => foodDay(date).items.reduce((a, x) => a + itemKcal(x), 0);
-const dayProtein = date => Math.round(foodDay(date).items.reduce((a, x) => a + (x.p || 0) * (x.q || 1), 0));
+// 예전 기록(food)과 새 기록(mealLogs)을 합친 하루 합계 — mealDayTotals는 meals.js
+const dayKcal = date => mealDayTotals(date).kcal.sum;
+const dayProtein = date => Math.round(mealDayTotals(date).protein_g.sum);
 // 모든 식사 시각(시간순)
 function mealTimes() {
   const out = [];
   (S.food || []).forEach(f => f.items.forEach(x => out.push(new Date(`${f.date}T${x.t}:00`).getTime())));
+  (S.meals || []).forEach(m => out.push(new Date(`${m.date}T${m.time}:00`).getTime()));
   return [...new Set(out)].sort((a, b) => a - b);
 }
 const hm = ms => { const m = Math.max(0, Math.round(ms / 60000)); return `${Math.floor(m / 60)}시간${m % 60 ? ` ${m % 60}분` : ''}`; };
@@ -2004,64 +2004,7 @@ function foodMini() {
       ${fasting != null && fasting > 3600000 ? `<span>지금 공복</span><span><b>${hm(fasting)}</b>째</span>` : ''}
       ${fi.gap ? `<span>어젯밤~오늘 첫 끼</span><span>${hm(fi.gap)} 공복</span>` : ''}</div></div>`;
 }
-RENDER.food = () => {
-  const date = S.form.foodDate || ymd();
-  const day = foodDay(date), k = dayKcal(date), pr = dayProtein(date), T = foodTargets(), st = foodStatus(k, T), fi = fastInfo(date);
-  const isToday = date === ymd();
-  const max = Math.max(T.maintain + 300, k);
-  const pct = v => Math.min(100, v / max * 100);
-  if (!S.form.foodTime) S.form.foodTime = nowHM();
-  const groups = {};
-  day.items.forEach((x, i) => { (groups[x.t] = groups[x.t] || []).push(Object.assign({ i }, x)); });
-  const times = Object.keys(groups).sort();
-  // 최근 먹은 음식 (빠른 추가)
-  const recent = []; [...(S.food || [])].reverse().forEach(f => [...f.items].reverse().forEach(x => { if (!recent.some(r => r.name === x.name) && recent.length < 8) recent.push(x); }));
-  const fasting = isToday && fi.last && fi.last <= Date.now() ? Date.now() - fi.last : null;
-  const lastT = fi.last ? new Date(fi.last) : null;
-  $('#scr-food').innerHTML = `
-    <div class="eyebrow">식단</div>
-    <div class="row between"><h1 style="margin:0">${isToday ? '오늘' : korDate(new Date(date + 'T00:00:00'))} 먹은 것</h1>
-      <span class="row" style="gap:6px"><button class="btn small" data-act="foodMove" data-d="-1" aria-label="전날">◀</button>${isToday ? '' : '<button class="btn small" data-act="foodMove" data-d="0">오늘</button>'}<button class="btn small" data-act="foodMove" data-d="1" aria-label="다음 날" ${isToday ? 'disabled' : ''}>▶</button></span></div>
-    <div class="card" style="margin-top:var(--sp-3)">
-      <div class="row between"><span class="small muted">먹은 칼로리 (대략)</span><b style="font-size:var(--fs-xl)" class="lv-${st.lv}">${kc(k)}<small class="small muted"> kcal</small></b></div>
-      <div class="food-bar"><span class="fill ${st.lv}" style="width:${pct(k)}%"></span>
-        <i class="mk" style="left:${pct(T.intake)}%"></i><i class="mk" style="left:${pct(T.maintain)}%"></i></div>
-      <div class="row between xs muted"><span>0</span><span>목표 ${kc(T.intake)}</span><span>유지 ${kc(T.maintain)}</span></div>
-      <div class="notice ${st.lv === 'good' ? 'info' : st.lv === 'caution' ? 'warn' : 'danger'} slim">${st.t}</div>
-      <div class="kv"><span>단백질</span><span><b class="${pr >= T.protein ? 'lv-good' : ''}">${pr}g</b> / ${T.protein}g 이상</span>
-        <span>1,700 / 2,000</span><span>${k > 2000 ? '<b class="lv-bad">2,000 넘음</b>' : k > 1700 ? '<b class="lv-caution">1,700 넘음</b> · 2,000 안 넘음' : '1,700 안 넘음'}</span></div>
-    </div>
-    <div class="card">
-      <div class="card-title">공복 시간</div>
-      <div class="kv">
-        ${fasting != null ? `<span>지금 공복</span><span><b style="color:var(--primary)">${hm(fasting)}</b>째 <span class="xs muted">(마지막 ${korDate(lastT).split(' (')[0]} ${pad2(lastT.getHours())}:${pad2(lastT.getMinutes())})</span></span>
-          <span>16시간 되는 때</span><span>${(() => { const t = new Date(fi.last + 16 * 3600000); return `${t.getDate() !== new Date().getDate() ? '내일 ' : ''}${pad2(t.getHours())}:${pad2(t.getMinutes())}`; })()}</span>` : ''}
-        <span>${isToday ? '어젯밤 → 오늘' : '전날 → 이날'} 첫 끼</span><span>${fi.gap ? `<b>${hm(fi.gap)}</b> 공복` : '첫 끼를 넣으면 계산돼요'}</span>
-      </div>
-      <p class="xs muted" style="margin-bottom:0">마지막으로 먹은 시각부터 다음 첫 끼까지를 세요. 공복 시간보다 하루 총 칼로리가 감량에 더 중요해요.</p>
-    </div>
-    <div class="card">
-      <div class="card-title">먹은 것 넣기</div>
-      <div class="field" style="margin-bottom:var(--sp-2)"><label for="food-time">먹은 시각</label><input type="time" id="food-time" value="${S.form.foodTime}" data-foodtime></div>
-      ${recent.length ? `<div class="small bold">최근 먹은 것</div><div class="chips">${recent.map(x => `<button class="chip" data-act="foodQuick" data-name="${x.name}" data-kcal="${x.kcal}" data-p="${x.p || 0}">${x.name} <span class="muted">${kc(x.kcal)}</span></button>`).join('')}</div>` : ''}
-      <input type="search" class="food-search" placeholder="🔍 음식 검색 (예: 김치찌개, 닭가슴살, 라떼)" aria-label="음식 검색" style="margin-top:var(--sp-3)">
-      <div class="food-res"></div>
-      <details style="margin-top:var(--sp-3)"><summary class="small">분류별로 보기</summary>
-        ${[...new Set(FOODS.map(f => f.cat))].map(c => `<div class="small bold" style="margin-top:var(--sp-3)">${c}</div><div class="chips">${FOODS.filter(f => f.cat === c).map(f => `<button class="chip" data-act="foodAdd" data-id="${f.id}">${f.name} <span class="muted">${f.kcal}</span></button>`).join('')}</div>`).join('')}
-      </details>
-      <details style="margin-top:var(--sp-3)" ${S.form.foodCustom ? 'open' : ''}><summary class="small">목록에 없으면 직접 입력</summary>
-        <div class="grid2" style="margin-top:var(--sp-2)"><div class="field"><label for="fc-name">음식 이름</label><input type="text" id="fc-name" placeholder="예: 엄마표 잡채"></div>
-          <div class="field"><label for="fc-kcal">칼로리 <span class="muted">(kcal)</span></label><input type="number" inputmode="numeric" id="fc-kcal" placeholder="예: 300"></div>
-          <div class="field"><label for="fc-p">단백질 <span class="muted">(g, 몰라도 됨)</span></label><input type="number" inputmode="decimal" id="fc-p" placeholder="0"></div></div>
-        <button class="btn" data-act="foodCustom">넣기</button></details>
-    </div>
-    ${times.length ? times.map(t => `<div class="card tight"><div class="card-title">${t} <span class="side">${kc(groups[t].reduce((a, x) => a + itemKcal(x), 0))}kcal</span></div>
-      ${groups[t].map(x => `<div class="food-row"><span class="nm">${x.name}${x.unit ? ` <span class="xs muted">${x.unit}</span>` : ''}</span>
-        <span class="q"><button class="btn small" data-act="foodQ" data-i="${x.i}" data-d="-0.5" aria-label="줄이기">−</button><b>${fmt(x.q || 1)}</b><button class="btn small" data-act="foodQ" data-i="${x.i}" data-d="0.5" aria-label="늘리기">+</button></span>
-        <span class="kc">${kc(itemKcal(x))}</span><button class="btn small" data-act="foodDel" data-i="${x.i}" aria-label="지우기">✕</button></div>`).join('')}</div>`).join('')
-      : '<div class="empty small">아직 넣은 음식이 없어요. 위에서 검색하거나 골라 넣으세요.</div>'}
-    <p class="xs muted">칼로리는 보통 1인분 기준 대략 값이에요 (식약처 영양성분 DB 등). 많이 먹었으면 ＋로 1.5·2인분으로 바꾸세요. 목표 ${kc(T.intake)}kcal는 감량 목표에서, 유지 ${kc(T.maintain)}kcal는 운동 포함 하루 소모에서 계산했어요.</p>`;
-};
+// 식단 화면(RENDER.food)은 js/meals.js에 있습니다.
 async function foodSave(fn) {
   const date = S.form.foodDate || ymd();
   const day = foodDay(date); const items = day.items.map(x => Object.assign({}, x));
@@ -2069,16 +2012,9 @@ async function foodSave(fn) {
   if (items.length) await DB.put('food', { date, items }); else await DB.del('food', date);
   await loadAll(); rerender();
 }
-const foodPush = x => foodSave(items => items.push(Object.assign({ t: S.form.foodTime || nowHM(), q: 1 }, x)));
 document.addEventListener('input', e => {
   const el = e.target;
   if (el.matches && el.matches('[data-foodtime]')) { S.form.foodTime = el.value; return; }
-  if (!el.classList || !el.classList.contains('food-search')) return;
-  const q = normQ(el.value), res = document.querySelector('.food-res');
-  if (!q) { res.innerHTML = ''; return; }
-  const hit = FOODS.filter(f => normQ(f.name + f.cat).includes(q)).slice(0, 12);
-  res.innerHTML = hit.length ? hit.map(f => `<button class="btn" style="margin-top:var(--sp-2);justify-content:space-between" data-act="foodAdd" data-id="${f.id}"><span>${f.name} <span class="xs muted">${f.unit}</span></span><span class="small muted">${f.kcal}kcal · 단백질 ${f.p}g</span></button>`).join('')
-    : '<p class="small muted" style="margin-top:var(--sp-2)">목록에 없어요. 아래 "직접 입력"으로 넣어 주세요.</p>';
 });
 
 // 홈: 맞춤 운동 플랜 (profile.plan에 저장된 내용)
@@ -2139,27 +2075,27 @@ async function fixOnce20261202Plan() {
   p.plan = {
     start: ymd(start), weeks: f.weeks, checkpoints: cps,
     sections: [
-      { t: `🎯 목표 (${sd(ymd(start))} ~ ${end.slice(0, 4)}/${sd(end)}, ${f.weeks}주)`, l: [
+      { t: `목표 (${sd(ymd(start))} ~ ${end.slice(0, 4)}/${sd(end)}, ${f.weeks}주)`, l: [
         `체중 <b>${fmt(W0)}kg → ${fmt(f.targetW)}kg</b> · 체지방률 <b>${f.pct}% → 약 ${f.mid}%</b> (체지방 약 ${fmt(f.loss)}kg만 빼고 근육은 지키기)`,
         `주당 약 ${fmt(f.weekly)}kg씩 천천히 — 하루 섭취가 기초대사량(약 ${kc(g.bmr)}kcal) 밑으로 안 내려가는 속도예요`,
         goodAbd ? '내장지방·복부지방률은 정상이라, 지금은 <b>체지방률</b>만 낮추면 돼요' : '내장지방·복부지방도 높아요. 유산소와 식단을 꾸준히 지키세요'] },
-      { t: `🏋️ 주 ${p.freq}회 순서 (앱이 차례대로 알려 줘요)`, l: [
+      { t: `주 ${p.freq}회 순서 (앱이 차례대로 알려 줘요)`, l: [
         currentCycle().slice(S.routine.pointer % currentCycle().length).concat(currentCycle().slice(0, S.routine.pointer % currentCycle().length)).map(k => Logic.DAYS[k].name).join(' → '),
         `이틀 연속 하면 하루 쉬기 · 바쁜 주에도 <b>최소 ${Math.max(3, p.freq - 1)}회</b>${sess ? ` (지난 기록은 ${sess}회였어요)` : ''}`,
         `매번: 준비운동 5분 → 근력 20~35분 → 유산소 <b>최소 ${f.cardioMin}분</b> (총 1시간 안쪽)`] },
-      { t: '💪 근력 강도', l: [
+      { t: '근력 강도', l: [
         '무게는 2~3회 여유(RPE 7~8)로 · 목표 횟수 끝(15회)을 채우면 다음엔 무게 한 칸 올리기',
         `쉬움이었던 운동은 무게를 올려 두었어요: <b>${Object.keys(bump).filter(id => !['db_shoulder', 'side_lateral'].includes(id)).map(id => `${EX[id].name} ${bump[id][0]}kg`).join(' · ')}</b>`,
         '감량 중에도 무게를 줄이지 않는 게 근육을 지키는 핵심이에요'] },
-      { t: '🏃 유산소', l: [
+      { t: '유산소', l: [
         '트레드밀: 시속 6~6.5km, <b>경사 4~8%</b> 빠르게 걷기 (경사는 0~15% 사이 숫자예요)',
         '천국의 계단(주로): 기계 화면의 <b>METs 6~7</b>(분당 약 3~3.5층)로 · 숨이 차지만 대화는 되는 정도 · 끝나면 시간·레벨·층수·METs 입력',
         `1회 운동 목표 순소모 약 <b>${kc(g.sessionTarget)}kcal</b> — 앱이 근력·유산소로 나눠 시간을 정해요`] },
-      { t: '🍚 식단', l: [
+      { t: '식단', l: [
         `하루 섭취 약 <b>${kc(g.intake)}kcal</b> (유지 칼로리 약 ${kc(g.maintain)}kcal에서 하루 약 ${kc(g.dailyDelta)}kcal 덜 먹기)`,
         `단백질 하루 <b>${Math.round(f.protein[0] / 10) * 10}g 이상</b> (끼니마다 손바닥 1~2개 크기 고기·생선·달걀·두부)`,
         `물 하루 ${(Math.round(W0 * 0.03 * 10) / 10)}~${(Math.round(W0 * 0.035 * 10) / 10)}L · 술·야식 줄이기`] },
-      { t: '📏 점검', l: [
+      { t: '점검', l: [
         `체중: 아침 공복·화장실 다녀온 뒤 주 2~3회${gain >= 1 ? ` (최근 +${fmt(gain)}kg은 운동 시작 직후 생기는 수분 변화일 수 있어요)` : ''}`,
         `인바디: 4주마다 같은 조건 (${cps.map(c => sd(c.date)).join(' · ')})${body.smm ? ` — 골격근량 ${fmt(body.smm)}kg 유지가 목표` : ''}`] },
     ],
