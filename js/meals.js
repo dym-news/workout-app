@@ -89,7 +89,7 @@ RENDER.food = () => {
     ${mealAddCard()}
     ${mealList(rows)}
     ${remindCard()}
-    <p class="xs muted">영양 값: ${Nutri.META ? `${esc(Nutri.META.source)} · ${Nutri.META.fetched} 받음` : '식품 DB 없음'}${Nutri.META_INGR ? ` / 식재료: ${esc(Nutri.META_INGR.source)}` : ''}. '분석'은 실제로 잰 값, '수집'은 업체가 알려 준 값, '산출'은 재료 양으로 계산한 값이에요. 목표 ${kc(T.intake)}kcal는 감량 목표에서, 유지 ${kc(T.maintain)}kcal는 운동 포함 하루 소모에서 계산했어요.</p>`;
+    ${srcNote(`영양 값: ${Nutri.META ? `${esc(Nutri.META.source)} · ${Nutri.META.fetched} 받음` : '식품 DB 없음'}${Nutri.META_INGR ? `<br>식재료: ${esc(Nutri.META_INGR.source)}` : ''}<br><br>'분석' 실제로 잰 값 · '수집' 업체가 알려 준 값 · '산출' 재료 양으로 계산한 값<br>목표 ${kc(T.intake)}kcal: 감량 목표에서 계산<br>유지 ${kc(T.maintain)}kcal: 운동 포함 하루 소모`, '영양 값 출처')}`;
 };
 
 // 넣기 카드: 시각·끼니·집밥/외식 → 검색 → 양 → 넣기
@@ -218,7 +218,7 @@ function remindCard() {
     <div class="row between" style="margin-top:var(--sp-3)"><span class="small">평균보다 늦어지면 알릴 시간</span>${stepper('remindDelay', R.delay, '분')}</div>
     <button class="btn ${R.on ? '' : 'primary'}" style="margin-top:var(--sp-3)" data-act="remindToggle">${R.on ? '알림 끄기' : '알림 켜기'}</button>
     ${perm === 'denied' ? '<div class="notice warn slim">휴대폰 설정에서 이 앱의 알림이 막혀 있어요. 설정 → 앱 → 알림에서 허용해 주세요.</div>' : ''}
-    <p class="xs muted" style="margin-bottom:0">최근 30일 점심·저녁 첫 기록 시각의 평균이에요(오늘 제외). 끼니마다 하루 한 번만 알려요. 앱이 켜져 있거나 뒤에 열려 있을 때는 제시간에 알리고, 앱을 완전히 닫으면 안드로이드 크롬에 설치한 앱에서만 브라우저가 깨워 줄 때 알려요(시각이 늦을 수 있음).</p>
+    <p class="xs muted" style="margin-bottom:0">최근 30일 점심·저녁 첫 기록 시각의 평균이에요(오늘 제외).<br>끼니마다 하루 한 번만 알려요.<br>앱을 완전히 닫으면 늦게 오거나 안 올 수 있어요(안드로이드 크롬에 설치한 앱만 가능).</p>
   </details>`;
 }
 async function remindCheck() {

@@ -378,12 +378,12 @@ function planSetupView(prev) {
       ${prev ? '<button class="btn ghost" style="margin-top:var(--sp-2)" data-act="planCancelNew">지금 계획으로 돌아가기</button>' : ''}
       <p class="xs muted" style="margin-bottom:0">아침·점심·저녁 + 간식으로 짜요. 만든 뒤 음식 바꾸기·양 조절·빼기, 외식 끼니 지정을 할 수 있어요.${prev && prev.constraints.excludedFoods.length ? ` 지금 계획에서 뺀 음식 ${prev.constraints.excludedFoods.length}개는 새 계획에서도 빼요.` : ''}</p>
     </div>
-    <p class="xs muted">일반 건강 목적의 참고 식단이에요. 질환이 있거나 약을 먹는 중, 임신 중이면 이 계획 대신 담당 의료진과 상의하세요.</p>
+    <p class="xs muted">일반 건강 목적의 참고 식단이에요.<br>질환·복용약·임신 중이면 담당 의료진과 상의하세요.</p>
     ${planSourceNote()}`;
 }
 function planSourceNote() {
   const G = Plan.G;
-  return `<p class="xs muted">기준: <a href="${esc(G.url)}" target="_blank" rel="noopener noreferrer">${esc(G.title)}</a> ${esc(G.pages)} (보건복지부·한국영양학회, ${esc(G.license)}). 2025판 식사구성안이 나오면 바꿀 예정이에요. 영양은 국가표준식품성분표 값으로 계산한 거예요.</p>`;
+  return srcNote(`<a href="${esc(G.url)}" target="_blank" rel="noopener noreferrer">${esc(G.title)}</a> ${esc(G.pages)}<br>보건복지부·한국영양학회, ${esc(G.license)}<br>2025판 식사구성안이 나오면 바꿀 예정이에요.<br>영양은 국가표준식품성분표 값으로 계산했어요.`, '기준 출처');
 }
 
 function planView(p) {
@@ -430,7 +430,7 @@ function planView(p) {
       </ul>
     </div>
     ${p.constraints.excludedFoods.length ? `<div class="card"><div class="card-title">뺀 음식</div><div class="chips">${p.constraints.excludedFoods.map(k => `<button type="button" class="chip" data-act="planUnex" data-val="${esc(k)}">${esc(Plan.exName(k))} ✕</button>`).join('')}</div><p class="xs muted" style="margin-bottom:0">누르면 다시 넣을 수 있는 음식으로 돌아가요.</p></div>` : ''}
-    <p class="xs muted">일반 건강 목적의 참고 식단이에요. 질환이 있거나 약을 먹는 중, 임신 중이면 담당 의료진과 상의하세요.</p>
+    <p class="xs muted">일반 건강 목적의 참고 식단이에요.<br>질환·복용약·임신 중이면 담당 의료진과 상의하세요.</p>
     ${planSourceNote()}`;
 }
 

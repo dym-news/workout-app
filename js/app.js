@@ -10,6 +10,8 @@ const ymd = (d = new Date()) => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${
 const mmss = sec => { sec = Math.max(0, Math.round(sec)); return `${Math.floor(sec / 60)}:${pad2(sec % 60)}`; };
 const num = v => (v === '' || v == null || isNaN(+v)) ? null : +v;
 const fmt = n => (Math.round(n * 10) / 10).toString();
+// 출처·근거 같은 긴 설명은 접어 두기 (단계 11: 글 줄이기)
+const srcNote = (html, label = '출처·근거') => `<details class="src"><summary>${label}</summary><p>${html}</p></details>`;
 const kc = n => Math.round(n).toLocaleString();
 const korDate = s => { const d = new Date(s); return `${d.getMonth() + 1}월 ${d.getDate()}일 (${'일월화수목금토'[d.getDay()]})`; };
 function mondayStart() { const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return d.getTime(); }
@@ -287,7 +289,7 @@ function goalCard(v, g, R) {
     ${g.warn ? `<div class="notice warn"><b>기간을 늘리는 것을 권장합니다.</b><br>${dirName} 권장 한도는 주당 체중의 ${g.direction === 'loss' ? R.lossWarnPct : R.gainWarnPct}%예요.</div>` : ''}
     <div class="kv" style="margin-top:var(--sp-3)">${rows}</div>
     ${g.lowIntake ? '<div class="notice warn">섭취 칼로리가 기초대사량보다 낮아요. 기간을 늘리는 것을 권장합니다.</div>' : ''}
-    <p class="xs muted" style="margin-bottom:0">기초대사량 약 ${kc(g.bmr)}kcal(${g.bmrMeasured ? '인바디 측정값' : '미플린-세인트 조어 공식'}) × 평소 활동 ${R.lifeFactor}배. 운동 몫·활동 계수는 설정 → 추천 기준 수치에서 바꿀 수 있어요.</p>
+    <p class="xs muted" style="margin-bottom:0">기초대사량 약 ${kc(g.bmr)}kcal × 평소 활동 ${R.lifeFactor}배로 계산<br>(${g.bmrMeasured ? '인바디 측정값' : '미플린-세인트 조어 공식'} · 설정 › 추천 기준 수치에서 바꾸기)</p>
   </div>`;
 }
 function updateGoalBox() {
@@ -388,7 +390,7 @@ RENDER.home = () => {
     <div class="card">
       <div class="card-title">오늘 운동 <button class="btn small" data-act="tab" data-to="routine">자세히</button></div>
       <div class="row between"><b style="font-size:var(--fs-lg)">${d.name}</b><span class="small muted">약 ${t.totalMin}분</span></div>
-      <p class="small muted" style="margin:2px 0 0">${t.items.map(it => EX[it.id].name).join(' · ')}${c.skip ? '' : ` · 유산소 ${c.minutes}분`}</p>
+      <p class="small muted" style="margin:2px 0 0">${t.items.slice(0, 3).map(it => EX[it.id].name).join(' · ')}${t.items.length > 3 ? ` 외 ${t.items.length - 3}개` : ''}${c.skip ? '' : ` · 유산소 ${c.minutes}분`}</p>
       ${draft ? '' : '<button class="btn primary" data-act="startWorkout" style="margin-top:var(--sp-3)">운동 시작</button>'}
     </div>
     ${foodMini()}
@@ -446,10 +448,17 @@ function routineRender() {
     <div class="card">
       <div class="card-title">분할 순서 <span class="side">이번 주 ${done}회 완료</span></div>
       <div class="row wrap" style="gap:6px">${week.map((k, i) => `<span class="tag ${i < done ? 'success' : i === done ? 'primary' : ''}">${Logic.DAYS[k].name.split(' ')[0]}</span>${i < week.length - 1 ? '<span class="muted xs">→</span>' : ''}`).join('')}</div>
-      <p class="small" style="margin-bottom:0">${Logic.splitNote(p.freq, p.level)}</p>
-      <p class="small" style="margin-bottom:0">매일 근력 뒤에 <b>복근 → 플랭크 → 유산소</b> 순서로 해요. 복근은 운동할 때마다 1가지씩 돌아가요: ${Logic.DAILY_ABS.map(id => `${EX[id].name} ${Logic.dailyTarget(id, S.next)}회 × ${Logic.DAILY[id].sets}세트`).join(' → ')}. 플랭크는 1세트 ${Logic.dailyTarget('plank', S.next)}초. <b>다음 복근은 ${EX[Logic.DAILY_ABS[absTurn()]].name}</b>예요.</p>
-      ${rules().rotateVariants ? '<p class="small" style="margin-bottom:0">레그 컬(누워서↔앉아서), 레그프레스(앉아서↔45도), 스쿼트(봉 자유↔스미스머신), 벤치프레스(바벨↔덤벨)처럼 <b>기구·방법을 주마다 번갈아</b> 추천해요. 무게 기록과 다음 목표는 운동마다 따로 관리돼요. (설정 → 추천 기준 수치에서 끌 수 있어요)</p>' : ''}
-      <p class="xs muted" style="margin-bottom:0">요일을 고정하지 않고 '다음 차례'로 돌아가요. 하루 빠져도 순서가 꼬이지 않아요.${done >= p.freq ? ' 이번 주 목표를 채웠어요!' : ''}</p>
+      <ul class="small facts" style="margin:var(--sp-3) 0 0">
+        <li>매일 순서 <b>근력 → 복근 → 플랭크 → 유산소</b></li>
+        <li>다음 복근 <b>${EX[Logic.DAILY_ABS[absTurn()]].name} ${Logic.dailyTarget(Logic.DAILY_ABS[absTurn()], S.next)}회 × ${Logic.DAILY[Logic.DAILY_ABS[absTurn()]].sets}세트</b></li>
+        <li>플랭크 <b>${Logic.dailyTarget('plank', S.next)}초 × 1세트</b></li>
+        <li>요일 고정 없이 '다음 차례'로 돌아가요${done >= p.freq ? ' · <b>이번 주 목표 달성!</b>' : ''}</li>
+      </ul>
+      <details class="src"><summary>자세히</summary>
+        <p>${Logic.splitNote(p.freq, p.level)}</p>
+        <p>복근은 운동할 때마다 1가지씩 돌아가요.<br>${Logic.DAILY_ABS.map(id => `${EX[id].name} ${Logic.dailyTarget(id, S.next)}회 × ${Logic.DAILY[id].sets}세트`).join('<br>')}</p>
+        ${rules().rotateVariants ? '<p>기구·방법을 주마다 번갈아 추천해요.<br>예: 레그 컬(누워서↔앉아서), 스쿼트(봉 자유↔스미스머신), 벤치프레스(바벨↔덤벨)<br>무게 기록은 운동마다 따로 관리돼요. 설정 › 추천 기준 수치에서 끌 수 있어요.</p>' : ''}
+      </details>
     </div>
     ${week.map(dayCard).join('')}`;
 };
@@ -518,7 +527,8 @@ function bodyCard() {
     ${S.form.bodyOpen ? '' : '<button class="btn primary" data-act="bodyOpen" style="margin-top:var(--sp-4)">＋ 새 인바디 입력</button>'}${form}
     <details style="margin-top:var(--sp-3)"><summary class="small">인바디 기록 목록 (${L.length})</summary><ul class="list small">${[...L].reverse().map(b => `<li><div class="item"><span>${b.date}</span>
       <span class="side">${b.weight != null ? fmt(b.weight) + 'kg' : ''} ${b.fatPct != null ? '· ' + b.fatPct + '%' : ''} <button class="btn small" data-act="bodyDel" data-date="${b.date}">삭제</button></span></div></li>`).join('')}</ul></details>
-    <p class="xs muted" style="margin-bottom:0">기준: BMI·허리둘레 대한비만학회(2022) · 체지방률·내장지방·세포외수분비 InBody 결과지 해석 · 복부지방률 WHO. 같은 조건(아침 공복 등)에서 잰 기록끼리 비교해야 정확해요. 참고용이며 진단이 아니에요.</p>
+    <p class="xs muted" style="margin:var(--sp-3) 0 0">같은 조건(아침 공복 등)에서 잰 기록끼리 비교하세요.</p>
+    ${srcNote('BMI·허리둘레: 대한비만학회(2022)<br>체지방률·내장지방·세포외수분비: InBody 결과지 해석<br>복부지방률: WHO<br>참고용이며 진단이 아니에요.', '판정 기준')}
   </div>`;
 }
 async function saveBody() {
@@ -638,23 +648,26 @@ function fatPlanCard(r) {
   const perSession = Math.round(f.activity / freq);
   const applied = Math.abs(p.target - use.weight) < 0.3 && p.weeks === use.weeks;
   return `${head}
-    <div class="notice ${f.level === 'high' ? 'warn' : 'info'}" style="margin-bottom:var(--sp-2)">
-      목표 체지방률 <b>${f.mid}%</b>(표준 가운데)까지 근육은 지키고 <b>체지방 약 ${f.loss}kg</b>을 빼면 체중은 약 <b>${f.targetW}kg</b>이 돼요.<br>
-      속도는 주당 체중의 <b>${f.rate}%</b>(약 ${f.weekly}kg)로 약 <b>${f.weeks}주</b> 걸려요.${f.slowed ? '<br><span class="small">하루 섭취가 기초대사량보다 적어지지 않도록 기간을 넉넉히 잡았어요.</span>' : ''}
-      ${f.stage ? `<br>기간이 길어서 <b>1단계 12주 목표</b>부터 추천해요: 체중 <b>${f.stage.weight}kg</b> · 체지방률 약 <b>${f.stage.pct}%</b> (−${f.stage.loss}kg)` : ''}
-    </div>
-    <div class="small bold">이렇게 운동하세요</div>
-    <ul class="small" style="margin-top:var(--sp-1)">
-      <li>하루 부족 칼로리 약 <b>${kc(f.daily)}kcal</b> — 운동 ${rules().exerciseSharePct}% · 식단 ${100 - rules().exerciseSharePct}%로 나눠 매번 운동 목표를 정해요.</li>
-      <li><b>근력</b>: 무게를 줄이지 말고 RPE 7~9(2~3회 여유)로 유지해요. 감량 중 근육을 지키는 가장 중요한 방법이에요.</li>
-      <li><b>유산소</b>: 근력 뒤 최소 <b>${f.cardioMin}분</b>. 걷기를 포함해 주 <b>${f.activity}분</b> 이상 움직이세요 (운동 1회당 약 ${perSession}분).</li>
-      <li><b>단백질</b>: 하루 <b>${f.protein[0]}~${f.protein[1]}g</b> (제지방 1kg당 2.3~3.1g)</li>
-      <li>4주마다 같은 조건에서 인바디를 다시 재 보세요. 골격근량이 줄면 속도를 늦춰요.</li>
+    <div class="kv" style="margin-top:var(--sp-3)">
+      <span>목표 체지방률</span><span><b>${f.mid}%</b> <span class="small muted">표준 가운데</span></span>
+      <span>뺄 체지방</span><span><b>약 ${f.loss}kg</b> <span class="small muted">근육은 유지</span></span>
+      <span>목표 체중</span><span><b>약 ${f.targetW}kg</b></span>
+      <span>속도</span><span>주 ${f.rate}% <span class="small muted">약 ${f.weekly}kg</span></span>
+      <span>기간</span><span><b>약 ${f.weeks}주</b></span></div>
+    ${f.slowed ? '<p class="xs muted" style="margin:var(--sp-1) 0 0">하루 섭취가 기초대사량 아래로 가지 않게 기간을 넉넉히 잡았어요.</p>' : ''}
+    ${f.stage ? `<div class="notice ${f.level === 'high' ? 'warn' : 'info'} slim"><b>먼저 1단계 12주 목표</b><br>체중 ${f.stage.weight}kg · 체지방률 약 ${f.stage.pct}% (−${f.stage.loss}kg)</div>` : ''}
+    <div class="small bold" style="margin-top:var(--sp-3)">이렇게 운동하세요</div>
+    <ul class="small facts" style="margin-top:var(--sp-1)">
+      <li>하루 부족 칼로리 <b>약 ${kc(f.daily)}kcal</b><br><span class="muted">운동 ${rules().exerciseSharePct}% · 식단 ${100 - rules().exerciseSharePct}%</span></li>
+      <li><b>근력</b> 무게는 그대로, RPE 7~9<br><span class="muted">2~3회 여유 남기기 · 근육을 지키는 핵심</span></li>
+      <li><b>유산소</b> 근력 뒤 <b>${f.cardioMin}분 이상</b><br><span class="muted">걷기 포함 주 ${f.activity}분 (1회 약 ${perSession}분)</span></li>
+      <li><b>단백질</b> 하루 <b>${f.protein[0]}~${f.protein[1]}g</b></li>
+      <li><b>인바디</b> 4주마다 같은 조건에서<br><span class="muted">골격근량이 줄면 속도를 늦춰요</span></li>
     </ul>
     ${applied ? '<div class="notice info slim">✓ 지금 이 목표로 운동 계획이 맞춰져 있어요.</div>'
       : `<button class="btn primary" data-act="fatApply" data-mode="loss">이 목표로 운동 계획 맞추기</button>
-         <p class="xs muted">누르면 목표 체중 ${use.weight}kg · 기간 ${use.weeks}주 · 유산소 최소 ${f.cardioMin}분으로 바뀌어요. (지금: ${fmt(p.target)}kg · ${p.weeks}주)</p>`}
-    <p class="xs muted" style="margin-bottom:0">근거: 감량 속도 주당 체중 0.5~1%(느릴수록 근육 보존, Garthe 2011) · 단백질(Helms 2014, Murphy 2015) · 활동량(ACSM 2009). 참고용이며 진단이 아니에요.</p>`;
+         <p class="xs muted">누르면 목표 ${use.weight}kg · ${use.weeks}주 · 유산소 ${f.cardioMin}분 이상으로 바뀌어요.<br>지금: ${fmt(p.target)}kg · ${p.weeks}주</p>`}
+    ${srcNote('감량 속도: 주당 체중 0.5~1%, 느릴수록 근육 보존 (Garthe 2011)<br>단백질: 제지방 1kg당 2.3~3.1g (Helms 2014, Murphy 2015)<br>활동량: ACSM 2009<br>참고용이며 진단이 아니에요.', '근거')}`;
 }
 async function fatApply(mode) {
   const r = latestBody(), f = Logic.fatPlan(r, S.profile), p = S.profile;
@@ -1638,7 +1651,7 @@ RENDER.settings = () => {
         <li><b>실내 자전거·로잉머신</b>: 기계 화면의 와트(W)를 입력하면 ACSM 공식이나 와트별 Compendium 값을 써요. 입력하지 않으면 강도별 대표값을 써요.</li>
         <li><b>일립티컬·계단 오르기</b>: Compendium 값(5.0 / 6.8~9.3)을 써요.</li>
       </ul>
-      <p class="xs muted" style="margin-bottom:0">Compendium은 종목별로 따로 재지 않은 운동(예: 레그 익스텐션)은 '근력운동 일반' 하나로 묶어 둬요. 그래서 운동마다 다른 값을 만들어 넣지 않고, 공식 값과 그날의 강도를 써요. 운동 사전에서 운동별로 쓰는 코드를 볼 수 있어요.</p>
+      <p class="xs muted" style="margin-bottom:0">따로 잰 값이 없는 운동(예: 레그 익스텐션)은 '근력운동 일반' 값을 써요.<br>운동별 코드는 운동 사전에서 볼 수 있어요.</p>
     </details>
     <details class="card"><summary>추천 기준 수치</summary>
       <p class="small muted" style="margin-top:0">설계서 4장의 수치예요. 바꾸면 다음 추천부터 적용돼요.</p>

@@ -228,7 +228,7 @@ function anaRender() {
       </tbody></table></div>
       <p class="xs muted" style="margin-bottom:0">kcal·단백질은 기록한 날 평균, 체중·체지방은 그 주 마지막 기록이에요. 그래프는 체중 탭에 있어요.</p>
     </div>
-    <p class="xs muted">섭취기준: ${esc(Ana.K.source)} (${p.sex === 'female' ? '여자' : '남자'} ${p.age}세 기준). 이 화면은 기준과 비교한 숫자이고, 건강 상태를 판단하지 않아요.</p>`;
+    ${srcNote(`섭취기준: ${esc(Ana.K.source)}<br>${p.sex === 'female' ? '여자' : '남자'} ${p.age}세 기준<br>기준과 비교한 숫자이고, 건강 상태를 판단하지 않아요.`, '기준 출처')}`;
 }
 
 Object.assign(ACT, {
