@@ -362,7 +362,7 @@ function planBasisText(row, type, target) {
 function planSetupView(prev) {
   const F = S.form, T = foodTargets(), type = Plan.patternType(S.profile), row = Plan.pickRow(T.intake, type), sv = Plan.rowServ(row);
   const days = F.planDays || 7, start = F.planStart || 'today';
-  return `<div class="eyebrow">식단</div><h1 style="margin:0">식단 계획 만들기</h1>
+  return `<div class="eyebrow">식사</div><h1 style="margin:0">식단 계획 만들기</h1>
     <div class="card" style="margin-top:var(--sp-3)">
       <div class="card-title">기준</div>
       <p class="small" style="margin-top:0">${planBasisText(row, type, T.intake)}</p>

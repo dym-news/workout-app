@@ -1,12 +1,13 @@
 /* 인터넷 없이도 열리게 하는 파일 (서비스 워커)
    앱 파일을 고친 뒤에는 아래 VERSION 숫자를 하나 올리면 휴대폰에 새 버전이 반영됩니다. */
-const VERSION = 'v24';
+const VERSION = 'v26';
 const CACHE = 'workout-app-' + VERSION;
 const FILES = [
   './', './index.html', './css/design.css',
-  './js/db.js', './js/exercises.js', './js/photos.js', './js/guide.js', './js/guide2.js', './js/figures.js', './js/muscles.js', './js/logic.js', './js/foods.js', './js/data/foods-dish.js', './js/data/foods-ingr.js', './js/nutrition.js', './js/remind.js', './js/app.js', './js/meals.js', './js/data/kdri-2025.js', './js/analysis.js', './js/ai.js', './js/data/recipes.js', './js/recipes.js', './js/data/food-guide-2020.js', './js/plan.js',
+  './js/db.js', './js/exercises.js', './js/photos.js', './js/guide.js', './js/guide2.js', './js/figures.js', './js/muscles.js', './js/logic.js', './js/foods.js', './js/data/foods-dish.js', './js/data/foods-ingr.js', './js/nutrition.js', './js/remind.js', './js/app.js', './js/bodytrend.js', './js/tabs.js', './js/meals.js', './js/data/kdri-2025.js', './js/analysis.js', './js/ai.js', './js/data/recipes.js', './js/recipes.js', './js/data/food-guide-2020.js', './js/plan.js',
   './manifest.webmanifest', './icons/icon.svg', './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png',
   './js/vendor/chart.umd.js',
+  './css/fonts/Pretendard-Regular.subset.woff2', './css/fonts/Pretendard-SemiBold.subset.woff2', './css/fonts/Pretendard-Bold.subset.woff2',
 ];
 
 // 운동 사진(js/photos.js 목록)도 미리 받아 둠 → 헬스장에서 인터넷이 안 돼도 보임

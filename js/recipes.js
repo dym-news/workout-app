@@ -85,7 +85,7 @@ RENDER.food = () => {
 
 function rcpListView() {
   const q = S.form.rcpQ || '';
-  return `<div class="eyebrow">식단</div><h1 style="margin:0">레시피</h1>
+  return `<div class="eyebrow">식사</div><h1 style="margin:0">레시피</h1>
     <input type="search" class="rcp-search" placeholder="요리·재료 검색 (예: 찌개, 두부)" aria-label="레시피 검색" value="${esc(q)}" style="margin-top:var(--sp-3)">
     <div class="rcp-res">${rcpResults()}</div>
     <p class="xs muted">요리마다 여러 출처를 비교해 정한 표준 레시피예요(지금 ${Recipe.list.length}개). 영양은 재료 양으로 계산한 '산출값'이에요.</p>`;

@@ -67,7 +67,7 @@ const Remind = (() => {
       if (await sentToday(meal, now)) continue;
       const av = averages(meals, food, now)[meal];
       await reg.showNotification(`${MEALS[meal]} 기록을 아직 안 했어요`, {
-        body: `평소 ${MEALS[meal]}은 ${hmOf(av.avg)}쯤 드셨어요. 드셨으면 식단 탭에서 넣어 주세요.`,
+        body: `평소 ${MEALS[meal]}은 ${hmOf(av.avg)}쯤 드셨어요. 드셨으면 식사 탭에서 넣어 주세요.`,
         tag: 'meal-remind-' + meal, icon: 'icons/icon-192.png', badge: 'icons/icon-192.png', data: { tab: 'food' },
       });
       await markSent(meal, now); shown.push(meal);

@@ -31,7 +31,8 @@
     <!-- 8. 운동 완료 요약 -->
     <section class="screen" id="scr-summary"></section>
     <!-- 9-1. 기록 -->
-    <section class="screen" id="scr-records"></section>
+    <section class="screen" id="scr-body"></section>
+    <section class="screen" id="scr-schedule"></section>
     <!-- 식단 -->
     <section class="screen" id="scr-food"></section>
     <!-- 9-2. 설정 -->
@@ -41,19 +42,21 @@
   <!-- 5. 휴식 타이머 (운동 화면 위에 덮어서 표시) -->
   <div class="overlay" id="ovl-rest"><div class="inner" id="rest-inner"></div></div>
 
-  <!-- 아래 탭 5개 -->
+  <!-- 아래 탭 6개: 홈·운동·식사·체중·일정·설정 (단계 10) -->
   <nav class="tabbar" id="tabbar">
     <div class="tabs">
       <button data-tab="home" aria-label="홈">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/><path d="M10 20v-6h4v6"/></svg>홈</button>
-      <button data-tab="routine" aria-label="루틴">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="5" width="16" height="16" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/></svg>루틴</button>
-      <button data-tab="food" aria-label="식단">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h18a9 9 0 0 1-18 0z"/><path d="M8 8c0-2 2-2 2-4M13 8c0-2 2-2 2-4"/></svg>식단</button>
-      <button data-tab="records" aria-label="기록">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>기록</button>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 10.5L12 4l8.5 6.5"/><path d="M5.5 9v11h13V9"/><path d="M10 20v-5.5h4V20"/></svg><span>홈</span></button>
+      <button data-tab="routine" aria-label="운동">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 7v10M17.5 7v10M3.5 9.5v5M20.5 9.5v5M6.5 12h11"/></svg><span>운동</span></button>
+      <button data-tab="food" aria-label="식사">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 12h17a8.5 8.5 0 0 1-17 0z"/><path d="M8.5 8.5c0-2 2-2 2-4M13.5 8.5c0-2 2-2 2-4"/></svg><span>식사</span></button>
+      <button data-tab="body" aria-label="체중">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="3.5"/><path d="M8.3 10a4.6 4.6 0 0 1 7.4 0"/><path d="M12 10.5l1.4-1.8"/></svg><span>체중</span></button>
+      <button data-tab="schedule" aria-label="일정">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="5.5" width="16" height="15" rx="2.5"/><path d="M4 10.5h16M8.5 3.5v4M15.5 3.5v4"/></svg><span>일정</span></button>
       <button data-tab="settings" aria-label="설정">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/></svg>설정</button>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v2.8M12 18.7v2.8M2.5 12h2.8M18.7 12h2.8M5.3 5.3l2 2M16.7 16.7l2 2M5.3 18.7l2-2M16.7 7.3l2-2"/></svg><span>설정</span></button>
     </div>
   </nav>
 
@@ -78,6 +81,8 @@
   <script src="js/nutrition.js"></script>
   <script src="js/remind.js"></script>
   <script src="js/app.js"></script>
+  <script src="js/bodytrend.js"></script>
+  <script src="js/tabs.js"></script>
   <script src="js/meals.js"></script>
   <script src="js/data/kdri-2025.js"></script>
   <script src="js/analysis.js"></script>

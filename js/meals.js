@@ -61,7 +61,7 @@ RENDER.food = () => {
   const macro = key => { const t = tot[key]; return t.have ? `<b>${Nutri.fmtN(t.sum)}g</b>${t.have < t.total ? ` <span class="xs muted">(${t.total}개 중 ${t.have}개)</span>` : ''}` : '<span class="muted">모름</span>'; };
 
   $('#scr-food').innerHTML = `
-    <div class="eyebrow">식단</div>
+    <div class="eyebrow">식사</div>
     <div class="row between"><h1 style="margin:0">${isToday ? '오늘' : korDate(new Date(date + 'T00:00:00'))} 먹은 것</h1>
       <span class="row" style="gap:6px"><button class="btn small" data-act="foodMove" data-d="-1" aria-label="전날">‹</button>${isToday ? '' : '<button class="btn small" data-act="foodMove" data-d="0">오늘</button>'}<button class="btn small" data-act="foodMove" data-d="1" aria-label="다음 날" ${isToday ? 'disabled' : ''}>›</button><button class="btn small ${F.mealCal ? 'on' : ''}" data-act="mealCal" aria-label="달력 열기"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg></button></span></div>
     ${F.mealCal ? mealCalendar(date) : ''}

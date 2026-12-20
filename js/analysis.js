@@ -226,7 +226,7 @@ function anaRender() {
       <div class="ana-tbl"><table><thead><tr><th>주 (월요일)</th><th>기록</th><th>kcal</th><th>단백질</th><th>체중</th><th>체지방</th></tr></thead><tbody>
         ${W.map(w => `<tr><td>${+w.from.slice(5, 7)}/${+w.from.slice(8)}</td><td>${w.days}일</td><td>${w.kcal == null ? '–' : kc(w.kcal)}</td><td>${w.protein == null ? '–' : fv(w.protein) + 'g'}</td><td>${w.kg == null ? '–' : fmt(w.kg)}</td><td>${w.fat == null ? '–' : fmt(w.fat) + '%'}</td></tr>`).join('')}
       </tbody></table></div>
-      <p class="xs muted" style="margin-bottom:0">kcal·단백질은 기록한 날 평균, 체중·체지방은 그 주 마지막 기록이에요. 그래프는 기록 탭에 있어요.</p>
+      <p class="xs muted" style="margin-bottom:0">kcal·단백질은 기록한 날 평균, 체중·체지방은 그 주 마지막 기록이에요. 그래프는 체중 탭에 있어요.</p>
     </div>
     <p class="xs muted">섭취기준: ${esc(Ana.K.source)} (${p.sex === 'female' ? '여자' : '남자'} ${p.age}세 기준). 이 화면은 기준과 비교한 숫자이고, 건강 상태를 판단하지 않아요.</p>`;
 }

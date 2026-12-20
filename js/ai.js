@@ -255,6 +255,6 @@ RENDER.settings = () => {
         <input type="text" readonly value="${F.aiHash}" style="font-family:monospace;font-size:var(--fs-xs)"><button class="btn small" data-act="aiCopyHash" style="margin-top:var(--sp-2)">확인값 복사</button></div>` : ''}
       ${t && s.url ? `<button class="btn small" data-act="aiCheck" style="margin-top:var(--sp-3)">연결 확인</button>${F.aiCheckMsg ? `<p class="small">${F.aiCheckMsg}</p>` : ''}` : ''}
       <p class="xs muted" style="margin-bottom:0">토큰은 이 기기에만 있고 화면에 보이지 않아요. 중계 함수에는 토큰이 아니라 확인값(바꿔 계산할 수 없는 값)만 넣어요. 사진은 보내기 전에 줄이고 위치 정보를 지워요. 체중·식단 기록은 보내지 않아요.</p>`
-      : '<p class="small muted" style="margin:0">켜면 식단 탭에 사진 버튼이 생겨요. 꺼 두면 사진은 어디에도 보내지 않아요.</p>'}
+      : '<p class="small muted" style="margin:0">켜면 식사 탭에 사진 버튼이 생겨요. 꺼 두면 사진은 어디에도 보내지 않아요.</p>'}
   </div>`);
 };
