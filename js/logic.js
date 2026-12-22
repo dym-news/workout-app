@@ -227,6 +227,8 @@ const Logic = (() => {
     F: { name: '전신', parts: '하체 · 가슴 · 등 · 어깨 · 복부', area: ['upper', 'lower'], list: ['leg_press', 'incline_db', 'one_arm_row', 'side_lateral', 'cable_crunch'], skipBeginner: [] },
     // 쉬는 날 원할 때만 하는 플랭크 (순환 순서에는 들어가지 않음)
     PK: { name: '플랭크 (쉬는 날)', parts: '복부(코어)', area: [], list: ['plank'], skipBeginner: [] },
+    // 근력 없이 유산소만 하는 날 (원할 때 고름 · 루틴 차례는 그대로)
+    CO: { name: '유산소만', parts: '준비운동 → 유산소 (근력·복근 없이)', area: ['cardio'], list: [], skipBeginner: [], cardioOnly: true },
   };
 
   // 매일 마무리 (v15): 근력 → 복근 → 플랭크 → 유산소
@@ -339,10 +341,15 @@ const Logic = (() => {
     const d = DAYS[dayKey];
     const base = d.list.filter(id => !(level === 'beginner' && d.skipBeginner.includes(id)));
     const list = [];
+    // 대체한 운동이 같은 날 다른 자리의 운동과 같아지면(예: 불가리안 → 라잉 레그 컬로 바꿨는데 그날 레그 컬이 원래 있음)
+    //  같은 운동이 두 번 나오지 않게 뒤에 나오는 것을 뺌
+    const subVals = base.map(id => subs[id]).filter(Boolean);
     base.forEach(id => {
-      if (subs[id]) { list.push(subs[id]); return; }
+      if (subs[id]) { if (!list.includes(subs[id])) list.push(subs[id]); return; }
+      if (subVals.includes(id)) return;   // 이 운동은 다른 자리에서 대체로 이미 들어감
       const v = variantFor(id, wk);
-      list.push(v !== id && !base.includes(v) && !list.includes(v) && !Object.values(subs).includes(v) ? v : id);
+      const pick = v !== id && !base.includes(v) && !list.includes(v) && !Object.values(subs).includes(v) ? v : id;
+      if (!list.includes(pick)) list.push(pick);
     });
     const extra = (adds[dayKey] || []).filter(id => EX[id] && !list.includes(id));
     if (!extra.length) return list;
@@ -531,7 +538,8 @@ const Logic = (() => {
     const R = rules(profile), kg = profile.weight, level = profile.level;
     const g = goalCheck(profile, R);
     const warmMin = 7, warmNet = netKcal(warmupOpt(warmEx).met, kg, warmMin);
-    const daily = dailyList(absTurn);
+    const cardioOnly = !!(DAYS[dayKey] && DAYS[dayKey].cardioOnly);
+    const daily = cardioOnly ? [] : dailyList(absTurn);
     const items = dayExercises(dayKey, level, subs, adds, wk).filter(id => !daily.includes(id)).map(id => {
       const ex = EX[id], presc = prescription(ex, level, R);
       return { id, sets: presc.sets, presc };
