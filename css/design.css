@@ -22,6 +22,7 @@
   --btn-2: #2c2c2a;         /* 보조 버튼 바탕 (회색, 테두리 없음) */
   --shadow: none;           /* 카드 그림자 없음 (선으로만 구분) */
   --shadow-btn: none;       /* 버튼 그림자 없음 */
+  --pose-h: clamp(190px, 29vh, 300px); /* 자세 보기 탭: 3D 영상·2D 그림 칸 높이 (작게 하면 세트 입력칸이 위로 올라옴) */
   --seg-on: #3a3a37;        /* 작은 탭(기록/분석 등) 고른 칸 바탕 */
   --success: #34c38f;       /* 완료 */
   --warning: #f5a524;       /* 경고 */
@@ -353,32 +354,9 @@ svg .fg-outline * { fill: var(--fig-line); stroke: var(--fig-line); stroke-width
 .fg-mouth { stroke: #6d6f75; stroke-width: .45; stroke-linecap: round; }
 .fig-bar { opacity: .75; }
 .fg-ghost { opacity: var(--fig-ghost); }
-.guide .ph-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 6px 0 2px; }
-.guide .ph { margin: 0; background: var(--surface-2); border-radius: 12px; overflow: hidden; }
-.guide .ph img { display: block; width: 100%; aspect-ratio: 3 / 2; object-fit: contain; background: #000; }
-.guide .ph figcaption { font-size: 11px; font-weight: 700; padding: 3px 8px; color: var(--text-muted); }
-.guide .ph-credit { font-size: 10px; color: var(--text-muted); text-align: right; margin-bottom: 8px; }
-.guide .g-fixt { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 4px 0 10px; }
-.guide .g-fixt > div { border-radius: 10px; padding: 8px 10px; font-size: 13px; }
-.guide .g-fixt ul { margin: 4px 0 0; padding-left: 16px; }
-.guide .g-fixt .bad { background: rgba(255, 97, 102, .1); border-left: 3px solid var(--fig-bad); }
-.guide .g-fixt .bad b { color: var(--fig-bad); }
-.guide .g-fixt .good { background: rgba(60, 207, 142, .1); border-left: 3px solid var(--fig-good); }
-.guide .g-fixt .good b { color: var(--fig-good); }
 .fg-wrong { filter: grayscale(1); opacity: .6; }
 .fg-spot.bad { fill: var(--fig-bad); opacity: .7; }
 .fg-spot.good { fill: rgba(255, 255, 255, .18); stroke: #fff; stroke-width: .5; }
-.guide .g-fix { display: grid; grid-template-columns: 1fr; justify-items: stretch; gap: 2px; margin: 4px 0 10px; }
-.guide .g-fix .fx-arrow { text-align: center; transform: rotate(90deg); line-height: 1; }
-@media (min-width: 640px) { .guide .g-fix { grid-template-columns: 1fr auto 1fr; align-items: center; } .guide .g-fix .fx-arrow { transform: none; } }
-.guide .g-fix .fx { background: var(--surface-2); border-radius: 10px; padding: 4px 2px 2px; }
-.guide .g-fix .fx.bad { box-shadow: inset 0 0 0 1px rgba(255, 97, 102, .35); }
-.guide .g-fix .fx.good { box-shadow: inset 0 0 0 1px rgba(60, 207, 142, .35); }
-.guide .g-fix svg { width: 100%; height: auto; max-height: 250px; display: block; }
-.guide .g-fix .fx-t { font-size: 12px; font-weight: 700; text-align: center; }
-.guide .g-fix .fx.bad .fx-t { color: var(--fig-bad); }
-.guide .g-fix .fx.good .fx-t { color: var(--fig-good); }
-.guide .g-fix .fx-arrow { color: var(--text-muted); font-size: 16px; }
 .fg-ghost .fg-outline { display: none; }
 .fg-ghost [class^="fg-"], .fg-ghost [class*=" fg-"] { fill: var(--text-muted); stroke: none; }
 .fg-ghost .fg-far { filter: none; }
@@ -402,9 +380,6 @@ svg .fg-outline * { fill: var(--fig-line); stroke: var(--fig-line); stroke-width
 .fg-goodt { fill: var(--fig-good); }
 .fg-badt { fill: var(--fig-bad); }
 /* 자세 해설 묶음 */
-.guide .figs { grid-template-columns: 1fr; }
-@media (min-width: 640px) { .guide .figs { grid-template-columns: 1fr 1fr; } }
-.guide .gv-title { font-size: var(--fs-xs); font-weight: 700; color: var(--text-muted); margin: var(--sp-2) 0 4px; }
 .guide .g-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; font-size: 11px; color: var(--text-muted); margin-top: var(--sp-2); }
 .guide .lg { display: inline-block; width: 14px; height: 0; margin-right: -6px; vertical-align: middle; }
 .guide .lg.mus { height: 9px; width: 9px; border-radius: 50%; background: var(--fig-muscle); }
@@ -616,5 +591,32 @@ details.src > p { font-size: var(--fs-xs); color: var(--text-muted); line-height
 /* ---- 오늘 할 운동 고르기 ---- */
 .btn.day-opt { margin-top: var(--sp-2); justify-content: space-between; text-align: left; min-height: 56px; padding: var(--sp-2) var(--sp-3); gap: var(--sp-2); }
 .btn.day-opt.on { box-shadow: inset 0 0 0 2px var(--primary); }
-.yt-link { display: inline-flex; align-items: center; gap: 6px; }
 .dot.c-cardio { background: var(--cal-cardio); }
+
+/* ---------- 자세 보기 탭 (js/pose.js): 3D 자세 · 2D 그림 · 글 설명 · 유튜브 ---------- */
+.ex-head { margin: var(--sp-2) 0 var(--sp-3); align-items: center; }
+.ex-head h1 { margin: 0; }
+.ex-head > span { flex: none; text-align: right; }
+.pose { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 6px; margin-bottom: var(--sp-3); overflow: hidden; }
+.pose .pose-tabs { flex-wrap: nowrap; background: var(--surface-2); }
+.pose .pose-tabs button { padding: 0 2px; }
+.pose .pose-tabs .pose-fold { flex: 0 0 34px; display: grid; place-items: center; }
+.pose-fold::before { content: ''; width: 8px; height: 8px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: translateY(2px) rotate(-135deg); }
+.pose-fold.folded::before { transform: translateY(-2px) rotate(45deg); }
+.pose-body { padding: var(--sp-2) 6px 4px; }
+.pose-stage { height: var(--pose-h); display: grid; place-items: center; cursor: pointer; }
+.pose-stage video { display: block; width: 100%; height: var(--pose-h); object-fit: contain; }
+.pose-cap { font-size: var(--fs-xs); color: var(--text-muted); text-align: center; padding: 4px 0 2px; }
+.pose-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--success); margin-right: 5px; }
+.pose-chips { display: flex; gap: 6px; justify-content: center; margin-bottom: 4px; }
+.pose-chips button { border: none; background: transparent; color: var(--text-muted); font-size: var(--fs-xs); font-weight: 600; min-height: 32px; padding: 0 10px; border-radius: 999px; cursor: pointer; }
+.pose-chips button.on { background: var(--surface-2); color: var(--text); }
+.pose-track { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; overscroll-behavior-x: contain; }
+.pose-track::-webkit-scrollbar { display: none; }
+.pose-track figure { flex: 0 0 100%; margin: 0; scroll-snap-align: center; scroll-snap-stop: always; }
+.pose-track svg, .pose-track img { display: block; width: 100%; height: var(--pose-h); object-fit: contain; }
+.notice.fold { padding: 0; }
+.notice.fold > summary { padding: var(--sp-3) var(--sp-4); font-weight: 700; cursor: pointer; }
+.notice.fold > div { padding: 0 var(--sp-4) var(--sp-3); }
+.pose-text .g-how li, .pose-text .g-watch li { margin-bottom: 2px; }
+.pose-yt { text-align: center; padding: var(--sp-4) var(--sp-2); }

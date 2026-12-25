@@ -707,8 +707,8 @@ function recAddBox(sid, day, where) {
     return `<div class="card tight" style="background:var(--surface);margin-top:var(--sp-2)">
       <div class="card-title">${ex.name} <button class="btn small" data-act="recAddPick" data-id="">운동 바꾸기</button></div>
       <div class="choice"><button class="${f.kind === 'warm' ? 'on' : ''}" data-act="recAddKind" data-val="warm">준비운동으로</button><button class="${f.kind !== 'warm' ? 'on' : ''}" data-act="recAddKind" data-val="cardio">유산소로</button></div>
-      <div class="grid2" style="margin-top:var(--sp-3)">${fi('min', '시간', '분', '예: 10')}${ex.ctl === 'speed' ? '' : fi('level', '레벨', '단계', '예: 6')}${fi('km', '거리', 'km', '예: 1.2')}${fi('kcal', '칼로리', 'kcal', '기계 표시값')}</div>
-      <div class="notice info slim" id="radd-calc">${c ? `칼로리 <b>약 ${kc(c.kcal)}kcal</b> <span class="muted">(${c.src})</span>` : '시간을 넣어 주세요'}</div>
+      <div class="grid2" style="margin-top:var(--sp-3)">${fi('min', '시간', '분', '예: 10')}${ex.ctl === 'speed' ? fi('incline', '평균 경사', '%', '0') : fi('level', '레벨', '단계', '예: 6')}${fi('km', '거리', 'km', '예: 1.2')}${fi('kcal', '칼로리', 'kcal', '기계 표시값')}</div>
+      <div class="notice info slim" id="radd-calc">${c ? `칼로리 <b>약 ${kc(c.kcal)}kcal</b> <span class="muted">(${calcSrc(c)})</span>` : '시간을 넣어 주세요'}</div>
       <div class="btn-row" style="margin-top:var(--sp-2)"><button class="btn small" data-act="recAddClose">취소</button><button class="btn small primary" data-act="recAddSave">저장</button></div>
     </div>`;
   }
@@ -728,7 +728,7 @@ document.addEventListener('input', e => {
   if (EX[f.exId] && EX[f.exId].cardio) {
     f[el.dataset.radd] = el.value;
     const c = recCardioCalc(f), t = $('#radd-calc');
-    if (t) t.innerHTML = c ? `칼로리 <b>약 ${kc(c.kcal)}kcal</b> <span class="muted">(${c.src})</span>` : '시간을 넣어 주세요';
+    if (t) t.innerHTML = c ? `칼로리 <b>약 ${kc(c.kcal)}kcal</b> <span class="muted">(${calcSrc(c)})</span>` : '시간을 넣어 주세요';
     return;
   }
   f.sets[+el.dataset.i][el.dataset.radd] = el.value;
@@ -739,7 +739,7 @@ function recCardioCalc(f) {
   const min = num(f.min); if (!min) return null;
   const ex = EX[f.exId];
   const met = f.kind === 'warm' && WARM_OF[f.exId] ? Logic.warmupOpt(WARM_OF[f.exId]).met : Logic.cardioMET(f.exId, f.kind === 'warm' ? 'low' : 'mid', Logic.cardioDefaults(ex, 'mid'), S.profile.weight).met;
-  return Object.assign({ min, km: num(f.km), level: num(f.level) }, freeCardioCalc({ met, min, km: num(f.km), kcal: num(f.kcal), speedCtl: ex.ctl === 'speed' }));
+  return Object.assign({ min, km: num(f.km), level: num(f.level) }, calcCardio({ exId: f.exId, min, km: num(f.km), level: num(f.level), incline: ex.ctl === 'speed' ? num(f.incline) : null, kcalM: num(f.kcal), base: { met, src: `기본값 (MET ${met})` } }));
 }
 async function recAddCardioSave(f) {
   const ex = EX[f.exId], c = recCardioCalc(f);
@@ -748,7 +748,7 @@ async function recAddCardioSave(f) {
   const any = f.sid ? [...S.strength, ...S.cardio].find(x => x.sessionId === f.sid) : null;
   if (any) { date = any.date; sessionId = f.sid; dayKey = any.dayKey; sessionMin = any.sessionMin; }
   else { date = new Date(f.day + 'T12:00:00').toISOString(); sessionId = Date.now(); sessionMin = Math.round(c.min); dayKey = 'CO'; }
-  const common = { date, sessionId, dayKey, sessionMin, minutes: Math.round(c.min), level: c.level, km: c.km, kcalSource: c.src, met: c.met, kcal: Math.round(c.kcal), net: Math.round(c.net), manual: true };
+  const common = { date, sessionId, dayKey, sessionMin, minutes: Math.round(c.min), level: c.level, km: c.km, raw: { km: c.km, level: c.level, incline: num(f.incline), kcalM: num(f.kcal), machine: (S.profile.machines || {})[f.exId] || null }, kcalSource: c.src, met: c.met, kcal: Math.round(c.kcal), net: Math.round(c.net), manual: true };
   if (f.kind === 'warm') {
     const wo = WARM_OF[f.exId] ? Logic.warmupOpt(WARM_OF[f.exId]) : { id: f.exId, name: ex.name };
     await DB.put('cardio', Object.assign(common, { exId: 'warmup', warmup: true, warmEx: wo.id, warmName: wo.name }));
@@ -1158,7 +1158,7 @@ RENDER.workout = () => {
         <div class="card-title">기계에 나온 값 <span class="side">아는 것만</span></div>
         <div class="grid2">
           ${winp('min', '시간', '분', w.warm.start ? '타이머 시간' : '5')}
-          ${wo.id === 'walk' || wo.id === 'calis' ? '' : winp('level', '레벨', '단계', '예: 5')}
+          ${wo.id === 'walk' ? winp('incline', '평균 경사', '%', '0') : wo.id === 'calis' ? '' : winp('level', '레벨', '단계', '예: 5')}
           ${wo.id === 'calis' ? '' : winp('km', '거리', 'km', '예: 0.8')}
           ${winp('kcal', '칼로리', 'kcal', '기계 표시값')}
         </div>
@@ -1199,24 +1199,14 @@ RENDER.workout = () => {
   const alts = ex.alts.filter(a => !w.items.some(x => x.exId === a));
   $('#scr-workout').innerHTML = `${head}
     <div class="row between" style="margin-top:var(--sp-3)"><span class="tag ${it.daily ? 'success' : ''}">${it.daily ? `매일 · ${it.daily}` : '근력'} ${w.idx + 1} / ${w.items.length}</span><span class="small muted">${ex.part} · ${EQUIP_NAME[ex.equip]}</span></div>
-    <h1 style="margin-top:var(--sp-2)">${ex.name}</h1>
-    <a href="${youtubeLink(ex)}" target="_blank" rel="noopener" class="btn small yt-link" style="margin:-4px 0 var(--sp-3)">유튜브 자세 영상 보기</a>
-    ${it.calib ? `<div class="notice warn"><b>처음 하는 운동 · 기준 중량 찾기</b><br>${weighted
+    <div class="row between ex-head"><h1>${ex.name}</h1><span class="xs muted">${it.presc.sets}세트 × ${rangeTxt}${unit}${it.presc.sets > 1 ? `<br>휴식 ${it.presc.rest}초` : ''}</span></div>
+    ${POSE.view(ex.id)}
+    ${it.calib ? `<details class="notice warn fold"><summary>처음 하는 운동 · 기준 중량 찾기</summary><div>${weighted
       ? `가벼운 무게(${ex.equip === 'barbell' ? '빈 봉' : '가장 가벼운 무게'})부터 세트마다 조금씩 올려 보세요. 목표 ${it.presc.lo}${unit}를 <b>2~3회 여유 있게</b> 할 수 있는 무게를 찾으면 돼요.`
-      : '편하게 할 수 있는 만큼 하고 실제 횟수를 기록하세요. 그 횟수가 다음부터의 기준이 돼요.'}</div>` : ''}
-    ${FIG.show(ex.id, { wrap: true, open: !it.sets.some(s => s.done) })}
-    ${MUSCLE.card(ex.id)}
-    <div class="row between" style="margin:var(--sp-3) 0">
-      <a href="${youtubeLink(ex)}" target="_blank" rel="noopener" class="small">유튜브 자세 영상</a>
-      <span class="xs muted">${it.presc.sets}세트 × ${rangeTxt}${unit}${it.presc.sets > 1 ? ` · 휴식 ${it.presc.rest}초` : ''}</span>
-    </div>
+      : '편하게 할 수 있는 만큼 하고 실제 횟수를 기록하세요. 그 횟수가 다음부터의 기준이 돼요.'}</div></details>` : ''}
     ${it.daily ? `<div class="notice info slim">${dailyRuleText(it)}</div>` : ''}
-${FIG.hasGuide(ex.id) ? '' : `<details class="card tight" ${it.exId === 'plank' ? 'open' : ''}><summary class="small">자세 안내</summary>
-      <p class="small bold" style="margin:0">추천 자세</p><ul class="small">${ex.tips.map(t => `<li>${t}</li>`).join('')}</ul>
-      <p class="small bold" style="margin:0;color:var(--danger)">주의 자세</p><ul class="small" style="margin-bottom:0">${ex.cautions.map(t => `<li>${t}</li>`).join('')}</ul>
-    </details>`}
-    <div class="notice danger slim">운동 중 통증이 생기면 즉시 중단하세요.</div>
     ${setRows}
+    <p class="xs muted center" style="margin:var(--sp-3) 0 0">운동 중 통증이 생기면 즉시 중단하세요.</p>
     <div class="btn-row" style="margin-top:var(--sp-3)"><button class="btn" data-act="addSet">＋ 세트 추가</button>${it.daily ? '' : '<button class="btn" data-act="toggleAlt">대체 운동</button>'}</div>
     ${w.showAlt ? `<div class="card" style="margin-top:var(--sp-3)"><div class="card-title">대체 운동 고르기</div>
       <div class="choice"><button class="${w.altKeep !== false ? 'on' : ''}" data-act="altKeep" data-val="1">다음에도 이 운동으로</button><button class="${w.altKeep === false ? 'on' : ''}" data-act="altKeep" data-val="0">오늘만 바꾸기</button></div>
@@ -1225,6 +1215,7 @@ ${FIG.hasGuide(ex.id) ? '' : `<details class="card tight" ${it.exId === 'plank' 
     </div>` : ''}
     ${it.sets.some(s => s.done) ? '' : '<button class="btn ghost" data-act="skipEx" style="margin-top:var(--sp-2)">이 운동 건너뛰기</button>'}
     ${actionBar(curSet >= 0 ? `<button class="btn success big" data-act="setDone">${curSet + 1}세트 완료</button>` : '<button class="btn primary big" data-act="toEval">평가하기</button>')}`;
+  POSE.mount($('#scr-workout'));
 };
 
 // 세트 무게·횟수 바꾸기 (지금 세트와 남은 세트에 같이 적용)
@@ -1443,30 +1434,29 @@ function advanceItem() {
 // =========================================================
 // 7. 유산소 진행 (4-7, 4-8 + 칼로리로 시간 정하기)
 // =========================================================
-// 기계 값으로 칼로리: 기계 칼로리를 넣으면 그 값(순소모 = 입력값 − 가만히 있을 때 쓰는 열량),
-//  트레드밀 걷기는 거리로 평균 속도 → ACSM 공식, 그 밖에는 MET로 계산
-function freeCardioCalc({ met, min, km, kcal, speedCtl }) {
-  const kg = S.profile.weight;
-  const avg = km && min ? Math.round(km / (min / 60) * 10) / 10 : null;
-  let m = met, src = `계산값 (MET ${met})`;
-  if (speedCtl && avg) { m = Logic.acsmTreadmill(avg, 0).met; src = `거리로 계산 (평균 시속 ${fmt(avg)}km · MET ${m})`; }
-  if (kcal) return { met: m, avg, kcal, net: Math.max(0, kcal - kg * min / 60), src: '기계 표시값' };
-  return { met: m, avg, kcal: Logic.kcal(m, kg, min), net: Logic.netKcal(m, kg, min), src };
+// 유산소 칼로리 계산에 내 몸 정보와 고른 기계를 넣어 부름 (공식과 근거는 logic.js cardioCalc)
+function calcCardio(o) {
+  const p = S.profile;
+  const id = o.machine !== undefined ? o.machine : (p.machines || {})[o.exId];
+  return Logic.cardioCalc(Object.assign({ kg: p.weight, age: p.age, sex: p.sex, typedKg: p.machineKg !== false }, o, { model: cardioModel(o.exId, id) }));
 }
+const ACC_NAME = { 3: '높음', 2: '보통', 1: '낮음' };
+const calcSrc = r => `${r.src} · 정확도 ${ACC_NAME[r.acc]}`;
+const WARM_EX = { walk: 'treadmill', bike: 'bike', elliptical: 'elliptical', rower: 'rower' };
 // 준비운동 결과: 시간(입력 > 타이머) · 레벨 · 거리 · 기계 칼로리
 function warmResult(w, live = false) {
   const wo = Logic.warmupOpt(w.warm.ex), r = w.warm.res || {};
   let min = w.warm.minutes || 0;
   if (live) min = num(r.min) || (w.warm.start ? Math.max(1, Math.round((Date.now() - w.warm.start) / 60000)) : 5);
   if (!min) return null;
-  const km = num(r.km), level = num(r.level), kcalM = num(r.kcal);
-  return Object.assign({ min, km, level, kcalM, wo }, freeCardioCalc({ met: wo.met, min, km, kcal: kcalM, speedCtl: wo.id === 'walk' }));
+  const km = num(r.km), level = num(r.level), incline = wo.id === 'walk' ? num(r.incline) : null, kcalM = num(r.kcal);
+  return Object.assign({ min, km, level, incline, kcalM, wo }, calcCardio({ exId: WARM_EX[wo.id] || wo.id, min, km, level, incline, kcalM, base: { met: wo.met, src: `기본값 (MET ${wo.met})` } }));
 }
 function warmCalcText(w) {
   const r = warmResult(w, true);
-  return `${r.min}분${r.avg ? ` · 평균 시속 ${fmt(r.avg)}km` : ''} · 칼로리 <b>약 ${kc(r.kcal)}kcal</b> <span class="muted">(${r.src})</span>`;
+  return `${r.min}분${r.avg ? ` · 평균 시속 ${fmt(r.avg)}km` : ''} · 칼로리 <b>약 ${kc(r.kcal)}kcal</b> <span class="muted">(${calcSrc(r)})</span>`;
 }
-// 지금까지 실제로 쓴 순소모(준비운동 + 근력)
+// 지금까지 실제로 쓴 순소모(준비운동 + 근력 + 앞에서 끝낸 유산소)
 function doneNetSoFar() {
   const w = S.workout, kg = S.profile.weight;
   const wr = warmResult(w);
@@ -1477,20 +1467,25 @@ function doneNetSoFar() {
     const min = Math.max(1, ((it.endedAt || Date.now()) - it.startedAt) / 60000);
     n += Logic.netKcal(Logic.strengthMET(EX[it.exId], it.rating, sets[sets.length - 1].w).met, kg, min);
   });
+  (w.cardios || []).forEach(c => { n += c.fixed.net; });
   return n;
 }
 function initCardio() {
   const w = S.workout;
   if (w.cardio) return;
   const p = S.profile, R = rules();
+  const before = w.cardios || [];   // 앞에서 끝낸 유산소(하나 더 할 때)
   const g = goal();
   const elapsed = (Date.now() - w.start) / 60000;
-  const fitMin = Math.max(0, Math.floor((p.minutes - elapsed) / 5) * 5);
+  let fitMin = Math.max(0, Math.floor((p.minutes - elapsed) / 5) * 5);
+  if (before.length) fitMin = Math.max(fitMin, R.cardioMinMinutes);   // 직접 더 하기로 했으니 시간이 지났어도 막지 않음
   let { intensity, reason } = Logic.cardioIntensity(p, w.dayKey, g.direction, intervalsThisWeek());
   if (intensity === 'high' && fitMin < 20) { intensity = 'low'; reason = '시간이 부족해 인터벌 대신 저강도로 해요'; }
+  if (before.length) { if (intensity === 'high') intensity = 'low'; reason = '하나 더 하는 유산소예요'; }
   const doneNet = doneNetSoFar();
-  const prefEx = p.cardioPref && Logic.CARDIO_INT[intensity].allowed.includes(p.cardioPref) ? p.cardioPref : Logic.CARDIO_INT[intensity].ex;
-  w.cardio = { intensity, reason, exId: prefEx, fitMin, doneNet: Math.round(doneNet), needNet: w.targetNet ? Math.max(0, Math.round(w.targetNet - doneNet)) : 0, elapsedMs: 0, runStart: null, finished: false, rating: null, force: false, lastPhase: null, goalAlerted: false, manualMin: false };
+  const nextEx = before.length && [...Logic.CARDIO_INT[intensity].allowed, ...EXERCISES.filter(e => e.cardio).map(e => e.id)].find(id => !before.some(b => b.exId === id));
+  const prefEx = nextEx ? nextEx : p.cardioPref && Logic.CARDIO_INT[intensity].allowed.includes(p.cardioPref) ? p.cardioPref : Logic.CARDIO_INT[intensity].ex;
+  w.cardio = { intensity, reason, exId: prefEx, fitMin, doneNet: Math.round(doneNet), needNet: w.targetNet ? Math.max(0, Math.round(w.targetNet - doneNet)) : 0, elapsedMs: 0, runStart: null, finished: false, rating: null, force: before.length > 0, lastPhase: null, goalAlerted: false, manualMin: false };
   loadCardioSettings();
   saveDraft();
 }
@@ -1532,24 +1527,47 @@ function cardioMinutesDone(c) {
   const e = cardioElapsed(c) / 60; return e >= 1 ? Math.round(e) : c.minutes;
 }
 // 입력한 결과로 평균 속도·칼로리 계산
-//  칼로리를 입력하면 기계 값을 쓰고(순소모 = 입력값 − 가만히 있을 때 쓰는 열량), 비워 두면 MET로 계산
+const cardioShow = (exId, id) => (cardioModel(exId, id) || {}).show || CARDIO_SHOW[exId];
 function cardioResult(c) {
-  const kg = S.profile.weight, ex = EX[c.exId], r = c.res || {};
-  const min = cardioMinutesDone(c), km = num(r.km), incline = ex.ctl === 'speed' ? (num(r.incline) ?? c.set.incline ?? 0) : null, kcalM = num(r.kcal);
-  const avg = km && min ? Math.round(km / (min / 60) * 10) / 10 : null;
-  const st = c.exId === 'stair', metsM = st ? num(r.mets) : null, floors = st ? num(r.floors) : null, level = ex.ctl === 'speed' ? null : num(r.level);
-  const fpm = floors && min ? Math.round(floors / min * 10) / 10 : null;
-  // 계단: 기계 METs를 넣으면 내 체중으로 계산(가장 정확) → 기계 칼로리 → 층수 → 기본값
-  if (metsM) return { min, km, incline, avg, floors, fpm, level, mets: metsM, kcal: Logic.kcal(metsM, kg, min), net: Logic.netKcal(metsM, kg, min), met: metsM, src: `기계 METs ${metsM} × 내 체중` };
-  const m = ex.ctl === 'speed' && avg ? Logic.acsmTreadmill(avg, incline || 0) : fpm ? Logic.stairMET(fpm) : Logic.cardioMET(c.exId, c.intensity, c.set, kg);
-  const kcal = kcalM || Logic.kcal(m.met, kg, min);
-  const net = kcalM ? Math.max(0, kcalM - kg * min / 60) : Logic.netKcal(m.met, kg, min);
-  return { min, km, incline, avg, floors, fpm, level, kcal, net, met: m.met, src: kcalM ? '기계 표시값' : fpm ? `층수로 계산 (MET ${m.met})` : `계산값 (MET ${m.met})` };
+  const ex = EX[c.exId], r = c.res || {}, isTm = ex.ctl === 'speed';
+  const min = cardioMinutesDone(c), km = num(r.km), incline = isTm ? (num(r.incline) ?? c.set.incline ?? 0) : null, level = isTm ? null : num(r.level);
+  const machine = (S.profile.machines || {})[c.exId] || null, show = cardioShow(c.exId, machine);
+  const v = k => (show.includes(k) ? num(r[k]) : null);   // 그 기계에 없는 칸의 값은 쓰지 않음
+  const floors = v('floors'), mets = v('mets'), kcalM = num(r.kcal);
+  const raw = { km, incline, level, watts: v('watts'), rpm: v('rpm'), hr: v('hr'), steps: v('steps'), floors, mets, kcalM, grip: S.profile.grip && S.profile.grip[c.exId], machine, typedKg: S.profile.machineKg !== false };
+  const base = Logic.cardioMET(c.exId, c.intensity, c.set, S.profile.weight);
+  const out = calcCardio(Object.assign({ exId: c.exId, min, base: { met: base.met, src: `기본값 (MET ${base.met})` } }, raw));
+  return Object.assign({ min, km, incline, floors, fpm: floors && min ? Math.round(floors / min * 10) / 10 : null, level, mets, raw }, out);
 }
 function cardioCalcText(c) {
-  const r = cardioResult(c);
-  return `${r.avg ? `평균 속도 <b>시속 ${fmt(r.avg)}km</b> · ` : ''}${r.fpm ? `분당 <b>${fmt(r.fpm)}층</b> · ` : ''}${r.min}분 · 칼로리 <b>약 ${kc(r.kcal)}kcal</b> <span class="muted">(${r.src})</span>${EX[c.exId].ctl === 'speed' && (r.incline || 0) > 15 ? '<br><span style="color:var(--danger)">경사가 너무 커요. 트레드밀 경사는 보통 0~15%예요 (예: 4.0 → 4).</span>' : ''}`;
+  const r = cardioResult(c), m = r.raw.kcalM, d = m ? Math.round((r.kcal / m - 1) * 100) : 0;
+  return `${r.min}분 · 칼로리 <b>약 ${kc(r.kcal)}kcal</b>
+    <br><span class="muted">방법: ${r.src}</span>
+    <br><span class="muted">정확도: <b>${ACC_NAME[r.acc]}</b>${r.acc === 1 && CARDIO_BEST[c.exId] ? ` · ${CARDIO_BEST[c.exId]}` : ''}</span>
+    ${d ? `<br><span class="muted">기계 화면 ${kc(m)}kcal보다 ${Math.abs(d)}% ${d < 0 ? '적어요' : '많아요'}</span>` : ''}
+    ${(r.incline || 0) > 15 && !(cardioModel(c.exId, r.raw.machine) || {}).steep ? '<br><span style="color:var(--danger)">경사가 너무 커요. 트레드밀 경사는 보통 0~15%예요 (예: 4.0 → 4).</span>' : ''}`;
 }
+const CARDIO_INPUT = {
+  km: ['거리', 'km', '예: 2.5'], incline: ['평균 경사', '%', '0'], watts: ['평균 와트', 'W', '예: 90'], rpm: ['평균 회전수', 'rpm', '60'], hr: ['평균 심박수', '회/분', '있으면'],
+  level: ['평균 레벨', '단계', ''], mets: ['평균 METs', 'MET', '예: 8.6'], floors: ['층수', '층', '예: 80'], steps: ['계단 수', '칸', '예: 1200'], kcal: ['칼로리', 'kcal', '기계 표시값'],
+};
+// 고른 모델에서 무엇을 넣으면 되는지 한 줄 안내
+function cardioTip(exId, m) {
+  if (exId === 'treadmill') return m && m.curve ? '무동력이라 같은 속도의 전동보다 약 30% 더 계산해요' : '거리와 경사를 넣으면 돼요. 전동은 회사가 달라도 계산이 같아요';
+  if (exId === 'bike') return m && m.lw ? '와트를 넣어 주세요. 모르면 레벨과 회전수로 계산해요' : m && m.show && !m.show.includes('watts') ? '와트가 안 나오는 기계예요. 심박수나 칼로리를 넣어 주세요' : '와트를 넣으면 가장 정확해요';
+  if (exId === 'rower') return m && m.c2 ? '거리만 넣어도 와트를 계산해요' : '와트를 넣으면 가장 정확해요';
+  if (exId === 'elliptical') return m && m.k ? (m.k < 1 ? `화면 칼로리에서 약 ${Math.round((1 - m.k) * 100)}%를 빼요` : `화면 칼로리에 약 ${Math.round((m.k - 1) * 100)}%를 더해요`) + (m.tested ? ' (이 모델을 잰 연구)' : ' (같은 계열을 잰 연구)') : m ? '화면 오차를 잰 자료가 없는 모델이에요. 정확도가 낮아요' : '모델을 고르면 화면 칼로리를 보정해요';
+  return m ? `한 칸 ${Math.round(m.step * 1000) / 10}cm로 계산해요` : '모델을 고르면 계단 높이를 맞춰 계산해요';
+}
+const CARDIO_SRC = {
+  treadmill: '걷기: LCDA 경사 걷기 공식 (Looney 2019)<br>달리기(시속 7.5km부터): 미국스포츠의학회(ACSM) 공식<br>무동력: 전동보다 25~38% 더 쓴 연구 2건의 가운데 값<br>손잡이: 경사 10% 걷기 측정 (Hofmann 2014). 경사 3%부터 반영해요',
+  bike: '와트: 미국스포츠의학회(ACSM) 자전거 공식<br>매트릭스 레벨별 와트: 사용설명서 표 (60rpm)<br>심박수: Keytel 2005 공식. 개인차가 커요<br>프리코는 체중을 안 넣으면 68kg으로 계산해요 (사용설명서)',
+  rower: '와트: 2024 Compendium 와트별 값<br>거리 → 와트: 콘셉트2 공식<br>콘셉트2 화면 칼로리는 과체중 초보자에게 분당 2~3kcal 높게 나온 연구가 있어 와트로 바꿔 다시 계산해요 (JSSM 2010)',
+  elliptical: '프리코 EFX 556i·576i: 화면값이 25~30% 높음<br>프리코 AMT 100i: 35~50% 높음<br>라이프피트니스 95X: 3% 낮음<br>다른 모델은 같은 계열의 측정값을 빌려 써서 정확도를 낮음으로 표시해요<br>와트: 일립티컬 효율 연구 1건',
+  stair: '올라간 높이 = 칸 수 × 한 칸 높이(제조사 사양)<br>미국스포츠의학회(ACSM) 수직 이동 공식<br>한 층 16칸은 스테어마스터 기준이에요<br>레벨만 넣으면 속도를 추정해서 정확도가 낮아요<br>손잡이에 체중을 실으면 약 20% 덜 써요 (Howley 1992)',
+};
+// 정확도를 높이려면 넣을 값
+const CARDIO_BEST = { treadmill: '거리를 넣으면 올라가요', bike: '평균 와트가 나오면 넣어 주세요', rower: '와트를 넣으면 올라가요', elliptical: '', stair: 'METs나 층수를 넣으면 올라가요' };
 
 RENDER.cardio = () => {
   const w = S.workout;
@@ -1561,6 +1579,7 @@ RENDER.cardio = () => {
   const kg = S.profile.weight;
   const g = goal();
   const hr = Logic.hrRange(S.profile.age, c.intensity);
+  const before = w.cardios || [];
 
   if (c.skip && !c.force) {
     $('#scr-cardio').innerHTML = `
@@ -1577,12 +1596,13 @@ RENDER.cardio = () => {
   const estNet = Logic.netKcal(cm.met, kg, c.minutes);
   const isTm = ex.ctl === 'speed';
   const r = c.res || (c.res = {});
-  const inp = (k, label, unit, ph, hint = '') => `<div class="field"><label for="cr-${k}">${label} <span class="muted">(${unit})</span></label>
-    <input id="cr-${k}" type="number" inputmode="decimal" step="any" data-cres="${k}" value="${r[k] ?? ''}" placeholder="${ph}">${hint ? `<div class="hint">${hint}</div>` : ''}</div>`;
+  const mid = (S.profile.machines || {})[c.exId] || '', mdl = cardioModel(c.exId, mid);
+  const inp = (k, label, unit, ph0, ph1, hint = '') => `<div class="field"><label for="cr-${k}">${label} <span class="muted">(${unit})</span></label>
+    <input id="cr-${k}" type="number" inputmode="decimal" step="any" data-cres="${k}" value="${r[k] ?? ''}" placeholder="${ph1 || ph0}">${hint ? `<div class="hint">${hint}</div>` : ''}</div>`;
   $('#scr-cardio').innerHTML = `
-    <div class="row between"><span class="tag primary">유산소 · ${I.name}</span><span class="row" style="gap:6px">${w.items.length ? '<button class="btn small" data-act="exListFrom">근력 고치기</button>' : ''}<button class="btn small" data-act="endEarly">운동 끝내기</button></span></div>
+    <div class="row between"><span class="tag primary">유산소${before.length ? ` ${before.length + 1}번째` : ''} · ${I.name}</span><span class="row" style="gap:6px">${w.items.length ? '<button class="btn small" data-act="exListFrom">근력 고치기</button>' : ''}<button class="btn small" data-act="endEarly">운동 끝내기</button></span></div>
     <h1 style="margin-top:var(--sp-3)">${ex.name}</h1>
-    <p class="small muted" style="margin-top:-8px">${c.reason}</p>
+    <p class="small muted" style="margin-top:-8px">${c.reason}${before.length ? `<br>앞에서 한 유산소: ${before.map(b => `${EX[b.exId].name} ${b.fixed.min}분`).join(', ')}` : ''}</p>
     <div class="choice wrap2" style="margin-bottom:var(--sp-3)">${[...I.allowed, ...EXERCISES.filter(e => e.cardio && !I.allowed.includes(e.id)).map(e => e.id)].map(id => `<button class="${id === c.exId ? 'on' : ''}" data-act="cardioEx" data-val="${id}">${EX[id].name}</button>`).join('')}</div>
     <div class="card">
       <div class="card-title">오늘 추천 <span class="side">참고용</span></div>
@@ -1595,10 +1615,7 @@ RENDER.cardio = () => {
       </div>
       <p class="xs muted" style="margin-bottom:0">느낌: ${I.feel} · 최대 심박수 약 ${hr.maxHR}회/분의 ${I.hr[0]}~${I.hr[1]}%${g.direction === 'loss' && c.needNet > 0 ? ` · 오늘 목표까지 남은 열량 약 ${kc(c.needNet)}kcal` : ''}</p>
     </div>
-    ${FIG.show(ex.id)}
-    ${MUSCLE.card(ex.id)}
-    <details class="card tight" style="margin-top:var(--sp-3)"><summary class="small">자세 안내</summary><ul class="small">${ex.tips.map(t => `<li>${t}</li>`).join('')}</ul>
-      <p class="small bold" style="margin:0;color:var(--danger)">주의</p><ul class="small" style="margin-bottom:0">${ex.cautions.map(t => `<li>${t}</li>`).join('')}</ul></details>
+    ${POSE.view(ex.id)}
     ${c.intensity === 'high' ? `<div class="card center">
       <div class="small muted">인터벌 타이머 · 2분 준비 → (30초 빠르게 + 90초 천천히) × 8회 → 2분 정리</div>
       <div id="c-phase" class="bold" style="font-size:var(--fs-xl);margin-top:var(--sp-2)">${intervalPhase(el).name}</div>
@@ -1607,26 +1624,30 @@ RENDER.cardio = () => {
     </div>` : ''}
     <div class="card">
       <div class="card-title">운동 결과 입력</div>
-      <p class="small muted" style="margin-top:0">끝나면 기계 화면에 나온 값을 넣어 주세요. 평균 속도와 칼로리는 자동으로 계산돼요.</p>
+      <div class="field"><label for="c-model">기계</label>
+        <select id="c-model" data-cmodel><option value="">모름 · 목록에 없음</option>${CARDIO_MODELS[c.exId].map(([b, list]) => `<optgroup label="${b}">${list.map(m => `<option value="${m.id}" ${m.id === mid ? 'selected' : ''}>${/^기타/.test(b) ? '' : b + ' '}${m.name}</option>`).join('')}</optgroup>`).join('')}</select>
+        <div class="hint">${cardioTip(c.exId, mdl)}</div></div>
       <div class="grid2">
         ${inp('min', '시간', '분', c.intensity === 'high' ? '20' : String(c.minutes))}
-        ${c.exId === 'stair' ? `${inp('level', '평균 레벨', '단계', String(c.set.level || ''))}
-        ${inp('floors', '층수', '층', '예: 80')}
-        ${inp('mets', '평균 METs', 'MET', '예: 8.6', '기계에 나오면 넣으세요. 내 체중으로 칼로리를 계산해요 (가장 정확)')}` : `${isTm ? '' : inp('level', '평균 레벨', '단계', String(c.set.level || '예: 8'))}${inp('km', '거리', 'km', '예: 2.5')}`}
-        ${isTm ? inp('incline', '경사', '%', String(c.set.incline ?? 0)) : ''}
-        ${inp('kcal', '칼로리', 'kcal', '기계 표시값', c.exId === 'stair' ? '기계에 내 체중을 넣었을 때만 정확해요. METs가 있으면 비워 둬도 돼요' : '모르면 비워 두세요')}
+        ${cardioShow(c.exId, mid).map(k => inp(k, ...CARDIO_INPUT[k], k === 'level' ? String(c.set.level || '') : k === 'incline' ? String(c.set.incline ?? 0) : null)).join('')}
       </div>
+      ${mdl && mdl.baseKg ? `<div class="field" style="margin-top:var(--sp-3)"><label>기계에 내 체중을 넣었나요?</label><div class="choice">${[['1', '넣었어요'], ['0', '안 넣었어요']].map(([k, n]) => `<button type="button" class="${(S.profile.machineKg !== false) === (k === '1') ? 'on' : ''}" data-act="cardioKg" data-val="${k}">${n}</button>`).join('')}</div></div>` : ''}
+      ${isTm || c.exId === 'stair' ? `<div class="field" style="margin-top:var(--sp-3)"><label>손잡이</label><div class="choice">${Object.entries(Logic.GRIPS).map(([k, n]) => `<button type="button" class="${k === ((S.profile.grip || {})[c.exId] || 'no') ? 'on' : ''}" data-act="cardioGrip" data-val="${k}">${n}</button>`).join('')}</div></div>` : ''}
       <div class="notice info slim" id="c-calc">${cardioCalcText(c)}</div>
+      ${srcNote(CARDIO_SRC[c.exId], '계산 근거')}
     </div>
-    <p class="small bold" style="margin-bottom:var(--sp-2)">느낌은 어땠나요? <span class="muted xs">(다음 번 추천에 반영)</span></p>
+    <p class="small bold" style="margin-bottom:var(--sp-2)">느낌은 어땠나요?${before.length ? '' : ' <span class="muted xs">(다음 번 추천에 반영)</span>'}</p>
     <div class="choice col">${Object.keys(RATINGS).map(k => ratingBtn('cardioRate', k, c.rating, RATING_DESC_CARDIO)).join('')}</div>
     <div class="notice danger slim">어지럽거나 가슴이 아프면 즉시 멈추세요.</div>
-    ${actionBar('<button class="btn success big" data-act="cardioDone">결과 저장하고 요약 보기</button>')}`;
+    ${actionBar(`${before.length ? '<button class="btn" data-act="cardioMoreCancel">안 하기</button>' : ''}<button class="btn success big" data-act="cardioDone">${before.length ? '저장하고 요약' : '결과 저장하고 요약 보기'}</button>`)}`;
+  POSE.mount($('#scr-cardio'));
 };
 
 // =========================================================
 // 8. 운동 완료 요약 (4-9)
 // =========================================================
+// 이번 운동에서 끝낸 유산소 전부(한 순서대로)
+const cardiosDone = w => [...(w.cardios || []), ...(w.cardio && w.cardio.finished ? [w.cardio] : [])];
 function sessionCalc() {
   const w = S.workout;
   const kg = S.profile.weight;
@@ -1642,12 +1663,11 @@ function sessionCalc() {
     const min = Math.max(1, ((it.endedAt || Date.now()) - it.startedAt) / 60000);
     addRow({ name: ex.name, detail: sets.map(s => setLabel(ex, s, it.presc.unit)).join(', '), rating: it.rating, it }, Logic.strengthMET(ex, it.rating, sets[sets.length - 1].w).met, min);
   });
-  const c = w.cardio;
-  if (c && c.finished) {
-    const ex = EX[c.exId], r = cardioResult(c);
+  cardiosDone(w).forEach(c => {
+    const ex = EX[c.exId], r = c.fixed || cardioResult(c);
     total += r.kcal; net += r.net;
-    rows.push({ name: `${ex.name} (${Logic.CARDIO_INT[c.intensity].name})`, detail: `${r.min}분${r.level ? ` · 레벨 ${fmt(r.level)}` : ''}${r.km ? ` · ${fmt(r.km)}km · 평균 시속 ${fmt(r.avg)}km` : ''}${r.incline ? ` · 경사 ${fmt(r.incline)}%` : ''} · ${r.src}`, rating: c.rating, cardio: true, kcal: r.kcal, net: r.net, met: r.met, min: r.min, res: r });
-  }
+    rows.push({ name: `${ex.name} (${Logic.CARDIO_INT[c.intensity].name})`, detail: `${r.min}분${r.level ? ` · 레벨 ${fmt(r.level)}` : ''}${r.km ? ` · ${fmt(r.km)}km · 평균 시속 ${fmt(r.avg)}km` : ''}${r.incline ? ` · 경사 ${fmt(r.incline)}%` : ''} · ${r.src}`, rating: c.rating, cardio: true, c, kcal: r.kcal, net: r.net, met: r.met, min: r.min, res: r });
+  });
   return { rows, total, net, minutes: Math.max(1, Math.round((Date.now() - w.start) / 60000)) };
 }
 
@@ -1671,6 +1691,7 @@ RENDER.summary = () => {
         <span class="sub">${r.detail}${r.met && !r.cardio && !r.warm ? ` · MET ${r.met}` : ''}</span></div></li>`).join('')}</ul>
     </div>
     <p class="xs muted">총 소모 = MET × 체중 × 시간. 순소모는 가만히 있을 때보다 운동으로 더 쓴 열량((MET−1) × 체중 × 시간)이에요. 모두 추정치예요.</p>
+    ${cardiosDone(w).length ? '<button class="btn" data-act="cardioMore" style="margin-bottom:var(--sp-2)">＋ 유산소 하나 더 하기</button>' : ''}
     ${w.items.length ? '<button class="btn" data-act="exListFrom" style="margin-bottom:var(--sp-2)">근력 운동 고치기 (횟수·무게·세트 추가)</button>' : ''}
     <button class="btn danger" data-act="discardSession">저장하지 않고 나가기</button>
     ${actionBar('<button class="btn primary big" data-act="saveSession">저장</button>')}`;
@@ -1685,7 +1706,7 @@ async function saveSession() {
     if (r.skipped) continue;
     if (r.warm) {
       const wo = r.wr.wo;
-      await DB.put('cardio', Object.assign({}, base, { exId: 'warmup', warmup: true, warmEx: wo.id, warmName: wo.name, met: r.wr.met, minutes: r.wr.min, level: r.wr.level, km: r.wr.km, kcalSource: r.wr.src, kcal: Math.round(r.kcal), net: Math.round(r.net) }));
+      await DB.put('cardio', Object.assign({}, base, { exId: 'warmup', warmup: true, warmEx: wo.id, warmName: wo.name, met: r.wr.met, minutes: r.wr.min, level: r.wr.level, km: r.wr.km, raw: { km: r.wr.km, level: r.wr.level, incline: r.wr.incline, kcalM: r.wr.kcalM, machine: (S.profile.machines || {})[WARM_EX[r.wr.wo.id]] || null }, kcalSource: r.wr.src, kcal: Math.round(r.kcal), net: Math.round(r.net) }));
       if (S.profile.warmPref !== wo.id) { S.profile.warmPref = wo.id; await DB.put('profile', S.profile); }   // 다음에도 이걸로
       continue;
     }
@@ -1694,14 +1715,12 @@ async function saveSession() {
     await DB.put('strength', Object.assign({}, base, { exId: it.exId, sets: it.sets.filter(x => x.done).map(x => ({ w: x.w, r: x.r })), unit: it.presc.unit, rating: it.rating, calib: it.calib, minutes: Math.round(r.min), kcal: Math.round(r.kcal), net: Math.round(r.net), met: r.met }));
     if (it.result) await DB.put('next', { key: it.daily ? `daily:${it.exId}` : it.exId, weight: it.result.weight, reps: it.result.reps, hardStreak: it.result.hardStreak || 0, manual: !!it.result.manual, updated: date });
   }
-  const c = w.cardio;
-  const cr = s.rows.find(r => r.cardio);
-  if (c && c.finished && cr) {
+  for (const [i, { c, res: x }] of s.rows.filter(r => r.cardio).entries()) {
     const ex = EX[c.exId];
-    const x = cr.res;
-    if (S.profile.cardioPref !== c.exId) { S.profile.cardioPref = c.exId; await DB.put('profile', S.profile); }   // 다음에도 이 기구로 추천
-    await DB.put('cardio', Object.assign({}, base, { exId: c.exId, intensity: c.intensity, minutes: x.min, km: x.km, avgSpeed: x.avg, incline: x.incline, floors: x.floors, floorsPerMin: x.fpm, level: x.level, mets: x.mets, kcalSource: x.src, set: c.set, rating: c.rating, kcal: Math.round(x.kcal), net: Math.round(x.net), met: x.met }));
-    if (c.rating) {
+    // 다음 추천은 첫 유산소로만 정함(하나 더 한 것은 짧은 경우가 많음)
+    if (!i && S.profile.cardioPref !== c.exId) { S.profile.cardioPref = c.exId; await DB.put('profile', S.profile); }   // 다음에도 이 기구로 추천
+    await DB.put('cardio', Object.assign({}, base, { exId: c.exId, intensity: c.intensity, minutes: x.min, km: x.km, avgSpeed: x.avg, incline: x.incline, floors: x.floors, floorsPerMin: x.fpm, level: x.level, mets: x.mets, raw: x.raw, kcalSource: x.src, set: c.set, rating: c.rating, kcal: Math.round(x.kcal), net: Math.round(x.net), met: x.met }));
+    if (!i && c.rating) {
       const res = Logic.cardioNext(ex, c.intensity, Object.assign({ minutes: x.min }, c.set), c.rating, goal().direction === 'loss');
       const { minutes, ...set } = res.next;
       await DB.put('next', { key: `cardio:${c.exId}:${c.intensity}`, minutes, set, updated: date });
@@ -1848,9 +1867,10 @@ RENDER.settings = () => {
       <p class="small"><b>이 앱이 MET을 정하는 방법</b></p>
       <ul class="small">
         <li><b>근력 운동</b>: 2024 Compendium(신체활동 개론, 운동별 MET 공식 목록)의 코드를 써요. 평소에는 '여러 운동 8~15회' 3.5, 스쿼트·데드리프트는 5.0이에요. 그날 '한계 근접·목표 미달'로 평가하면 고강도 6.0으로 계산해요.</li>
-        <li><b>트레드밀</b>: 미국스포츠의학회(ACSM)의 걷기·달리기 공식으로, 입력한 속도와 경사에서 바로 계산해요.</li>
-        <li><b>실내 자전거·로잉머신</b>: 기계 화면의 와트(W)를 입력하면 ACSM 공식이나 와트별 Compendium 값을 써요. 입력하지 않으면 강도별 대표값을 써요.</li>
-        <li><b>일립티컬·계단 오르기</b>: Compendium 값(5.0 / 6.8~9.3)을 써요.</li>
+        <li><b>트레드밀</b>: 걷기는 경사 걷기 공식(LCDA), 달리기는 미국스포츠의학회(ACSM) 공식으로 거리·시간·경사에서 계산해요.</li>
+        <li><b>실내 자전거·로잉머신</b>: 평균 와트(W)로 계산해요. 콘셉트2 로잉머신은 거리만 넣어도 와트를 계산해요.</li>
+        <li><b>일립티컬</b>: 고른 모델의 측정 오차로 화면값을 보정해요. 자료가 없으면 와트나 심박수로 계산해요.</li>
+        <li><b>계단 오르기</b>: 기계의 METs나, 칸 수와 고른 모델의 한 칸 높이로 계산해요.</li>
       </ul>
       <p class="xs muted" style="margin-bottom:0">따로 잰 값이 없는 운동(예: 레그 익스텐션)은 '근력운동 일반' 값을 써요.<br>운동별 코드는 운동 사전에서 볼 수 있어요.</p>
     </details>
@@ -1903,15 +1923,12 @@ function renderDict() {
   const groups = [['chest', '가슴'], ['shoulder', '어깨'], ['back', '등'], ['biceps', '팔 앞(이두)'], ['triceps', '팔 뒤(삼두)'], ['quads', '허벅지 앞'], ['hams', '허벅지 뒤·엉덩이'], ['calves', '종아리'], ['core', '복부(코어)'], ['cardio', '유산소']];
   $('#dict-body').innerHTML = groups.map(([g, gname]) => `<h3>${gname}</h3>` + EXERCISES.filter(e => e.group === g).map(ex => `
     <details class="card tight" style="background:var(--surface-2)"><summary><span>${ex.name} <span class="small muted">· ${EQUIP_NAME[ex.equip]}</span></span></summary>
-      ${FIG.show(ex.id)}
-      ${MUSCLE.card(ex.id)}
-      <p class="small"><a href="${youtubeLink(ex)}" target="_blank" rel="noopener">유튜브에서 자세 영상 보기</a></p>
-      ${FIG.hasGuide(ex.id) ? '' : `<p class="small bold" style="margin-bottom:0">추천 자세</p><ul class="small">${ex.tips.map(t => `<li>${t}</li>`).join('')}</ul>
-      <p class="small bold" style="margin-bottom:0;color:var(--danger)">주의 자세</p><ul class="small">${ex.cautions.map(t => `<li>${t}</li>`).join('')}</ul>`}
+      ${POSE.view(ex.id)}
       <div class="kv small"><span>대체 운동</span><span style="white-space:normal">${ex.alts.map(a => EX[a].name).join(', ')}</span>
       ${ex.cardio ? '' : `<span>중량 증가 단위</span><span>${!Logic.isWeighted(ex) ? '횟수만 올림' : ex.equip === 'dumbbell' ? `${rules().dumbbellHeavyFrom}kg까지 ${rules().incDumbbell}kg, 넘으면 ${rules().incDumbbellHeavy}kg` : Logic.increment(ex, rules()) + 'kg' + (ex.assist ? ' (보조 줄임)' : '')}</span>`}</div>
       <p class="small bold" style="margin-bottom:0">MET (칼로리 계산)</p><ul class="small" style="margin-bottom:0">${metText(ex)}</ul>
     </details>`).join('')).join('');
+  POSE.mount($('#dict-body'));
 }
 
 async function exportBackup() {
@@ -1950,6 +1967,7 @@ function importBackup() {
 // 버튼 동작 모음
 // =========================================================
 const ACT = {
+  ...POSE.act,
   tab: el => go(el.dataset.to),
   alarmMode: async el => { S.profile.alarmMode = el.dataset.val; await DB.put('profile', S.profile); rerender(); },
   notifyAsk: () => { try { Notification.requestPermission().then(() => rerender()); } catch (e) { /* 지원 안 함 */ } },
@@ -2006,7 +2024,7 @@ const ACT = {
   recEdit: el => {
     const store = el.dataset.store, id = +el.dataset.id;
     const r = (store === 'strength' ? S.strength : S.cardio).find(x => x.id === id);
-    S.form.recEdit = { id, store, sets: r.sets ? r.sets.map(x => Object.assign({}, x)) : null, minutes: r.minutes, level: r.level, km: r.km, kcal: r.kcalSource === '기계 표시값' ? r.kcal : '' };
+    S.form.recEdit = { id, store, sets: r.sets ? r.sets.map(x => Object.assign({}, x)) : null, minutes: r.minutes, level: r.level, km: r.km, kcal: r.raw ? r.raw.kcalM ?? '' : r.kcalSource === '기계 표시값' ? r.kcal : '' };
     S.form.recOpen = r.sessionId; rerender();
   },
   recCancel: () => { S.form.recEdit = null; rerender(); },
@@ -2024,9 +2042,14 @@ const ACT = {
       const m = Math.max(1, Math.round(num(e.minutes) || r.minutes)), kcalM = num(e.kcal);
       r.level = num(e.level); r.km = num(e.km);
       if (r.km && r.exId === 'treadmill') r.avgSpeed = Math.round(r.km / (m / 60) * 10) / 10;
-      if (kcalM || r.met) {
-        const c = freeCardioCalc({ met: r.met || 1, min: m, km: null, kcal: kcalM });
-        r.kcal = Math.round(c.kcal); r.net = Math.round(c.net); r.kcalSource = kcalM ? c.src : (r.kcalSource === '기계 표시값' ? `계산값 (MET ${r.met})` : r.kcalSource);
+      const exId = r.warmup ? WARM_EX[r.warmEx] || r.warmEx : r.exId;
+      if (r.raw || kcalM || r.met) {
+        // 새 방식으로 저장된 기록은 같은 방식으로 다시 계산, 예전 기록은 예전 방식 그대로
+        const raw = r.raw ? (r.raw = Object.assign({}, r.raw, { km: r.km, level: r.level, kcalM })) : { kcalM };
+        const kg = S.profile.weight, base = { met: r.met || 1, src: `계산값 (MET ${r.met || 1})` };
+        const c = r.raw ? calcCardio(Object.assign({ exId, min: m, base }, raw)) : kcalM ? { kcal: kcalM, net: Math.max(0, kcalM - kg * m / 60), src: '기계 표시값' } : { kcal: Logic.kcal(base.met, kg, m), net: Logic.netKcal(base.met, kg, m), src: base.src };
+        if (r.raw) { r.met = c.met; r.kcalSource = c.src; }
+        r.kcal = Math.round(c.kcal); r.net = Math.round(c.net); if (!r.raw) r.kcalSource = kcalM ? c.src : (r.kcalSource === '기계 표시값' ? `계산값 (MET ${r.met})` : r.kcalSource);
       } else { const k = r.minutes ? m / r.minutes : 1; r.kcal = Math.round((r.kcal || 0) * k); r.net = Math.round((r.net || 0) * k); }
       r.minutes = m;
     }
@@ -2109,7 +2132,7 @@ const ACT = {
   evalNext,
   cardioSkip: () => { S.workout.cardio.skipped = true; S.workout.phase = 'done'; saveDraft(); go('summary'); },
   cardioForce: () => { const c = S.workout.cardio; c.force = true; c.fitMin = Math.max(c.fitMin, rules().cardioMinMinutes); autoMinutes(); saveDraft(); rerender(); },
-  cardioEx: el => { const c = S.workout.cardio; c.exId = el.dataset.val; loadCardioSettings(); saveDraft(); rerender(); },
+  cardioEx: el => { const c = S.workout.cardio; if (c.exId !== el.dataset.val) c.res = { min: (c.res || {}).min }; c.exId = el.dataset.val; loadCardioSettings(); saveDraft(); rerender(); },
   cSet: el => {
     const c = S.workout.cardio; const k = el.dataset.k;
     const min = k === 'incline' || k === 'watts' ? 0 : 1;
@@ -2129,7 +2152,20 @@ const ACT = {
     c.rating = c.rating || 'ok';
     c.finished = true; S.workout.phase = 'done'; saveDraft(); go('summary');
   },
+  // 끝낸 유산소는 그때 계산한 값으로 묶어 두고 새 유산소를 시작
+  cardioMore: () => {
+    const w = S.workout, c = w.cardio;
+    if (c && c.finished) w.cardios = [...(w.cardios || []), Object.assign({}, c, { fixed: cardioResult(c) })];
+    w.cardio = null; w.phase = 'cardio'; initCardio(); go('cardio');
+  },
+  cardioMoreCancel: () => {
+    const w = S.workout, c = w.cardio;
+    if ((num(c.res && c.res.min) || cardioElapsed(c) >= 60) && !confirm('입력한 유산소를 지우고 요약으로 갈까요?')) return;
+    w.cardio = w.cardios.pop(); w.phase = 'done'; saveDraft(); go('summary');
+  },
   cardioEnd: () => { const c = S.workout.cardio; if (c.runStart) { c.elapsedMs += Date.now() - c.runStart; c.runStart = null; } c.finished = true; saveDraft(); rerender(); window.scrollTo(0, 0); },
+  cardioKg: async el => { S.profile.machineKg = el.dataset.val === '1'; await DB.put('profile', S.profile); rerender(); },
+  cardioGrip: async el => { const p = S.profile; p.grip = Object.assign({}, p.grip, { [S.workout.cardio.exId]: el.dataset.val }); await DB.put('profile', p); rerender(); },
   cardioRate: el => { S.workout.cardio.rating = el.dataset.val; saveDraft(); rerender(); },
   toSummary: () => { S.workout.phase = 'done'; saveDraft(); go('summary'); },
   saveSession,
@@ -2208,6 +2244,10 @@ document.addEventListener('input', e => {
   const el = e.target.closest('[data-cres]'); if (!el || !S.workout || !S.workout.cardio) return;
   S.workout.cardio.res[el.dataset.cres] = el.value; saveDraft();
   const t = $('#c-calc'); if (t) t.innerHTML = cardioCalcText(S.workout.cardio);
+});
+document.addEventListener('change', async e => {
+  if (!e.target.matches('[data-cmodel]') || !S.workout || !S.workout.cardio) return;
+  const p = S.profile; p.machines = Object.assign({}, p.machines, { [S.workout.cardio.exId]: e.target.value }); await DB.put('profile', p); rerender();
 });
 document.addEventListener('focusin', e => { if (e.target.classList && e.target.classList.contains('val-input')) e.target.select(); });
 

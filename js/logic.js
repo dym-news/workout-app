@@ -101,7 +101,88 @@ const Logic = (() => {
   function acsmBike(watts, kg) {
     return { met: round1((7 + 1.8 * watts * 6.12 / kg) / 3.5), src: `ACSM 자전거 공식 (${watts}W · 체중 ${kg}kg)` };
   }
-  const rowerByWatts = w => code(w < 100 ? '02071' : w < 150 ? '02072' : w < 200 ? '02073' : '02074');
+  // 트레드밀: 걷기는 LCDA 경사 걷기 공식(Looney 2019, W/kg), 달리기는 ACSM 공식
+  //  평지 빠른 걸음은 ACSM이 낮게 나오는 편이라 LCDA를 씀. 1 W/kg = 0.86 kcal/kg/시간 = 0.86 MET
+  function treadmillMET(kmh, inclinePct) {
+    const G = inclinePct || 0;
+    if (kmh >= 7.5) return acsmTreadmill(kmh, G);
+    const S = kmh / 3.6;
+    const w = 1.44 + 1.94 * Math.pow(S, 0.43) + 0.24 * Math.pow(S, 4) + 0.34 * S * G * (1 - Math.pow(1.05, 1 - Math.pow(1.1, G + 32)));
+    return { met: round1(w * 0.86), src: `걷기 공식 (시속 ${kmh}km · 경사 ${G}%)` };
+  }
+  // 로잉머신: Compendium 와트 구간의 가운데 값을 이어서 계산 (99W와 100W가 갑자기 달라지지 않게)
+  const ROW_POINTS = [[0, 2], [75, 5], [125, 7.5], [175, 11], [225, 14]];
+  function rowerMET(watts) {
+    let i = 1; while (i < ROW_POINTS.length - 1 && watts > ROW_POINTS[i][0]) i++;
+    const [x0, y0] = ROW_POINTS[i - 1], [x1, y1] = ROW_POINTS[i];
+    return { met: round1(y0 + (y1 - y0) * (watts - x0) / (x1 - x0)), src: `로잉 평균 ${Math.round(watts)}W` };
+  }
+  // Concept2 공식: 와트 = 2.8 ÷ (1m 가는 데 걸린 초)³ · 화면 칼로리(시간당) = 와트 × 3.44 + 300
+  const rowerWatts = (km, min) => 2.8 / Math.pow(min * 60 / (km * 1000), 3);
+  const rowerWattsFromKcal = (kcal, min) => Math.max(0, (kcal / (min / 60) - 300) / 3.4416);
+  // 심박수 → 분당 칼로리 (Keytel 2005, 나이·체중·성별). 최대 심박수의 57~95%에서만 씀
+  //  다른 사람들로 확인했을 때 평균 분당 1.5kcal 높게 나와 그만큼 뺌. 개인차가 커서 정확도는 낮음으로 둠
+  function hrMET(hr, { age, kg, sex }) {
+    const max = 208 - 0.7 * age;
+    if (!hr || !age || hr < max * 0.57 || hr > max * 0.95) return null;
+    const kj = sex === 'female' ? -20.4022 + 0.4472 * hr - 0.1263 * kg + 0.074 * age : -55.0969 + 0.6309 * hr + 0.1988 * kg + 0.2017 * age;
+    return { met: round1(Math.max(1.5, (kj / 4.184 - 1.5) * 60 / kg)), src: `평균 심박수 ${Math.round(hr)}회` };
+  }
+  // 손잡이: 경사 10% 걷기에서 똑바로 서서 잡으면 −12%, 뒤로 기대면 −32% (Hofmann 2014) · 계단은 −5%, 체중을 실으면 −20% (1991·1992)
+  const GRIPS = { no: '안 잡음', light: '가볍게', lean: '기대서' };
+  const GRIP_K = { treadmill: { no: 1, light: 0.88, lean: 0.68 }, stair: { no: 1, light: 0.95, lean: 0.8 } };
+
+  // 일립티컬 와트: 같은 와트라도 자전거보다 산소를 더 씀. 151W에서 총효율 14.4% (자전거와 비교한 연구 1건) → 안정 시를 뺀 효율 15.6%
+  const ellipticalMET = (watts, kg) => ({ met: round1(1 + watts / 0.156 * 0.86 / kg), src: `일립티컬 평균 ${Math.round(watts)}W` });
+  // 계단: 올라간 높이(m)로 계산 (ACSM 수직 이동 공식)
+  const climbMET = (m, min) => round1(1 + 1.8 * (m / min) / 3.5);
+
+  // 유산소 결과 → 칼로리. 내 몸·속도·와트로 계산할 수 있으면 그것을 먼저 쓰고, 기계 화면 칼로리는 그다음
+  //  model: machines.js의 모델 정보(없으면 {}), typedKg: 기계에 체중을 넣었는지
+  //  acc: 3 높음 / 2 보통 / 1 낮음
+  function cardioCalc({ exId, kg, age, sex, min, km, incline, watts, rpm, level, hr, floors, steps, mets, kcalM, model, typedKg = true, grip, base }) {
+    const M = model || {}, avg = km && min ? round1(km / (min / 60)) : null;
+    const out = (m, acc, extra) => Object.assign({ met: m.met, src: m.src, acc, avg, kcal: m.met * kg * min / 60, net: Math.max(0, m.met - 1) * kg * min / 60 }, extra);
+    const held = (m, acc) => {
+      const k = exId === 'treadmill' && (incline || 0) < 3 ? 1 : ((GRIP_K[exId] || {})[grip] || 1);
+      return k === 1 ? out(m, acc) : out({ met: round1(m.met * k), src: `${m.src} · 손잡이 −${Math.round((1 - k) * 100)}%` }, Math.min(acc, 2));
+    };
+    // 화면 칼로리: 체중을 안 넣었으면 기계 기본 체중 → 내 체중으로 바꾸고, 측정된 오차가 있으면 보정
+    const shown = () => {
+      const w = M.baseKg && !typedKg ? kg / M.baseKg : 1, v = kcalM * w * (M.k || 1);
+      const src = ['화면 칼로리', w !== 1 ? `체중 ${M.baseKg}→${kg}kg` : '', M.k ? `${M.tested ? '측정' : '같은 계열'} 오차 보정` : ''].filter(Boolean).join(' · ');
+      return out({ met: round1(v / (kg * min / 60)), src }, M.k && M.tested ? 2 : 1, { kcal: v, net: Math.max(0, v - kg * min / 60) });
+    };
+    if (exId === 'treadmill' && avg) {
+      const t = treadmillMET(avg, incline);
+      return M.curve ? out({ met: round1(t.met * M.curve), src: `${t.src} · 무동력 +${Math.round((M.curve - 1) * 100)}%` }, 2) : held(t, M.steep && incline > 15 ? 2 : 3);
+    }
+    if (exId === 'bike') {
+      if (watts) return out(acsmBike(watts, kg), 3);
+      const lv = M.lw && level ? M.lw[Math.min(M.lw.length, Math.max(1, Math.round(level))) - 1] * (rpm || 60) / 60 : null;
+      if (lv) return out({ met: acsmBike(lv, kg).met, src: `레벨 ${level} · ${rpm || 60}rpm ≈ ${Math.round(lv)}W` }, 2);
+    }
+    if (exId === 'stair') {
+      const f = M.floor16 ? 2 : 1, h = M.step || 0.2;
+      if (mets) return grip === 'lean' ? held({ met: mets, src: `기계 METs ${mets}` }, 2) : out({ met: mets, src: `기계 METs ${mets}` }, 2);
+      if (steps) return held({ met: climbMET(steps * h, min), src: `${steps}칸 × ${round1(h * 100)}cm` }, M.step ? 2 : 1);
+      if (floors) return held({ met: climbMET(floors * 16 * h, min), src: `${floors}층 × 16칸 × ${round1(h * 100)}cm` }, f);
+      if (level != null && M.spm) {
+        const [a, b, l0, l1] = M.spm, spm = a + (b - a) * (Math.min(l1, Math.max(l0, level)) - l0) / (l1 - l0);
+        return held({ met: climbMET(spm * h * min, min), src: `레벨 ${level} ≈ 분당 ${Math.round(spm)}칸` }, 1);
+      }
+    }
+    if (exId === 'rower') {
+      const w = watts || (km ? rowerWatts(km, min) : null) || (M.c2 && kcalM ? rowerWattsFromKcal(kcalM, min) : null);
+      if (w && w < 500) return out(Object.assign(rowerMET(w), !watts && !M.c2 ? { src: `거리 → ${Math.round(w)}W (콘셉트2로 가정)` } : {}), watts || M.c2 ? 2 : 1, { watts: Math.round(w) });
+    }
+    if (kcalM && M.k) return shown();
+    if (exId === 'elliptical' && watts) return out(ellipticalMET(watts, kg), 1);
+    const byHr = hrMET(hr, { age, kg, sex });
+    if (byHr) return out(byHr, 1);
+    if (kcalM) return shown();
+    return held(base, 1);
+  }
   // 인터벌 20분 = 2분 준비 + (빠르게 30초 + 천천히 90초)×8 + 2분 정리 → 천천히 16분, 빠르게 4분
   const intervalAvg = (fast, easy) => round1((16 * easy + 4 * fast) / 20);
 
@@ -119,7 +200,7 @@ const Logic = (() => {
 
   function cardioMET(exId, intensity, set = {}, kg = 70) {
     const s = set || {};
-    if (exId === 'treadmill') return acsmTreadmill(s.speed || 5.5, s.incline || 0);
+    if (exId === 'treadmill') return treadmillMET(s.speed || 5.5, s.incline || 0);
     if (exId === 'bike') {
       if (intensity === 'high') {
         const f = s.watts ? acsmBike(s.watts, kg).met : code('01228').met;
@@ -131,11 +212,11 @@ const Logic = (() => {
     }
     if (exId === 'rower') {
       if (intensity === 'high') {
-        const f = s.watts ? rowerByWatts(s.watts).met : code('02073').met;
-        const e = s.easyWatts ? rowerByWatts(s.easyWatts).met : code('02071').met;
+        const f = s.watts ? rowerMET(s.watts).met : code('02073').met;
+        const e = s.easyWatts ? rowerMET(s.easyWatts).met : code('02071').met;
         return { met: intervalAvg(f, e), src: '인터벌 평균: 빠르게 Compendium 02073 · 천천히 02071' };
       }
-      if (s.watts) return rowerByWatts(s.watts);
+      if (s.watts) return rowerMET(s.watts);
       return code(intensity === 'low' ? '02071' : '02072');
     }
     if (exId === 'elliptical') return Object.assign(code('02048'), intensity === 'low' ? { note: '가장 낮은 단계 값이라 아주 가볍게 하면 실제보다 조금 높을 수 있어요' } : {});
@@ -766,6 +847,6 @@ const Logic = (() => {
     prescription, increment, weightStep, isWeighted, dropWeight, nextRec, calibrated, estMinutes,
     CARDIO_INT, cardioIntensity, cardioDefaults, cardioMinutes, cardioNext, hrRange, sessionPlan,
     DAILY_ABS, DAILY, absIndex, dailyList, dailyLabel, dailyTarget, dailyPresc, dailyNext,
-    MET_CODES, strengthMET, cardioMET, acsmTreadmill, acsmBike, WARMUP, WARMUP_OPTIONS, warmupOpt, kcal, netKcal,
+    MET_CODES, strengthMET, cardioMET, acsmTreadmill, acsmBike, treadmillMET, rowerMET, rowerWatts, hrMET, GRIPS, cardioCalc, WARMUP, WARMUP_OPTIONS, warmupOpt, kcal, netKcal,
   };
 })();

@@ -1064,34 +1064,8 @@ const FIG = (() => {
     const g = ground ? `<line class="fig-ground" x1="${vb[0]}" y1="${GROUND}" x2="${r1(x + W)}" y2="${GROUND}"/>` : '';
     return bodies.map(b => `<svg viewBox="${vb.join(' ')}" role="img">${g}${b}</svg>`);
   }
-  function fixSec(G) {
-    if (!G.fix) return '';
-    const [a, b] = fixView(G.fix);
-    return `<div class="gv-title">자세 교정${G.fix.title ? ' · ' + G.fix.title : ''}</div>
-      <div class="g-fix">
-        <div class="fx bad"><div class="fx-t">✕ 잘못된 자세</div>${a}</div>
-        <div class="fx-arrow">➜</div>
-        <div class="fx good"><div class="fx-t">○ 바른 자세</div>${b}</div>
-      </div>`;
-  }
   // ---------- 운동 사진 (free-exercise-db, 퍼블릭 도메인) ----------
   const hasPhoto = id => typeof PHOTOS !== 'undefined' && !!PHOTOS[id];
-  function photos(id) {
-    const cap = ['① 시작 자세', '② 끝 자세'];
-    return `<div class="ph-pair">${[0, 1].map(i => `<figure class="ph"><img src="img/ex/${id}-${i}.jpg" alt="${cap[i]}" loading="lazy" decoding="async"><figcaption>${cap[i]}</figcaption></figure>`).join('')}</div>
-      <div class="ph-credit">사진: free-exercise-db (퍼블릭 도메인)</div>`;
-  }
-  // 자세 교정을 글로: 잘못된 자세의 빨간 설명 ↔ 바른 자세의 초록 설명
-  function fixText(G) {
-    if (!G.fix) return '';
-    const notes = (q, k) => (q.props || []).filter(p => p[0] === 'note' && p[4] === k).map(p => p[2]);
-    const bad = notes(G.fix.wrong, 'bad'), good = notes(G.fix.right, 'good');
-    return `<div class="gv-title">자세 교정</div>
-      <div class="g-fixt">
-        <div class="bad"><b>✕ 잘못된 자세</b><ul>${bad.map(t => `<li>${t}</li>`).join('')}</ul></div>
-        <div class="good"><b>○ 바른 자세</b><ul>${good.map(t => `<li>${t}</li>`).join('')}</ul></div>
-      </div>`;
-  }
   // GUIDE 항목 중 auto: 기본 자세 그림(POSES)의 시작·끝 자세에 덮어쓸 값(o)과 표시(props)만 적은 것을 완성함
   const MK_ALL = MARKS.concat(['arrow']);
   function resolve(id) {
@@ -1119,35 +1093,36 @@ const FIG = (() => {
     G._ok = true;
     return G;
   }
-  function guide(id, opt = {}) {
-    const G = resolve(id), ph = hasPhoto(id);
-    const M = (typeof MUSCLE !== 'undefined' && MUSCLE.MAP[id]) || null;
-    const mus = G.good || (M ? M.main : []);
-    const nm = G.names || ['이완', '수축'];
-    const view = (v) => {
-      const [a, b] = guideView(id, v, mus, v === G.front);
-      return `<div class="gv-title">${v.title}</div>
-      <div class="figs">
-        <div class="fig">${a}<div class="cap">${v.caps ? v.caps[0] : nm[0]}</div></div>
-        <div class="fig">${b}<div class="cap">${v.caps ? v.caps[1] : nm[1]}</div></div>
-      </div>`;
-    };
-    const body = `<div class="guide">
-      ${ph ? `<div class="gv-title">참고 사진 (실제 사람)</div>${photos(id)}` : ''}
-      ${[G.side, G.front].filter(Boolean).map(view).join('')}
-      ${fixSec(G)}
-      ${`<div class="g-legend"><span class="lg mus"></span>자극이 와야 하는 곳 <span class="lg hurt"></span>아프면 안 되는 곳 <span class="lg ang"></span>각도 <span class="lg good"></span>바른 기준선 <span class="lg bad"></span>하지 말 것 <span class="lg ghost"></span>이완 자세 잔상</div>`}
-      <div class="g-feel good"><b>여기가 뻐근하면 제대로</b> ${mus.map(m => MUSCLE.NAMES ? (MUSCLE.NAMES[m] || m) : m).join(' · ')}${M && M.feel ? `<br><span class="xs">${M.feel}</span>` : ''}</div>
-      ${G.bad && G.bad.length ? `<div class="g-feel bad"><b>여기가 아프면 자세가 잘못된 것</b><ul>${G.bad.map(x => `<li><b>${HURT_NAME[x.z]}</b> → ${x.t}</li>`).join('')}</ul></div>` : ''}
-      ${G.keys ? `<div class="g-keys">${G.keys.map(k => `<span>${k}</span>`).join('')}</div>` : ''}
-      <div class="g-sec">하는 법</div><ol class="small g-how">${G.how.map(t => `<li>${t}</li>`).join('')}</ol>
-      <div class="g-sec bad">주의할 점</div><ul class="small g-watch">${G.watch.map(t => `<li>${t}</li>`).join('')}</ul>
-    </div>`;
-    return opt.wrap ? `<details class="card tight guide-wrap"${opt.open ? ' open' : ''}><summary class="small bold">자세 해설 · 참고 사진, 옆·정면 그림, 자세 교정, 주의</summary>${body}</details>` : body;
+  // 그림을 한 장씩: [{ group 묶음 이름, cap 그림 설명, html }] — 자세 보기 탭(js/pose.js)에서 옆으로 넘겨 봄
+  function slides(id) {
+    const out = [], name = typeof EX !== 'undefined' && EX[id] ? EX[id].name : id;
+    if (hasGuide(id)) {
+      const G = resolve(id), M = (typeof MUSCLE !== 'undefined' && MUSCLE.MAP[id]) || null;
+      const mus = G.good || (M ? M.main : []), nm = G.names || ['이완', '수축'];
+      [['side', '옆모습'], ['front', '정면']].forEach(([k, group]) => {
+        const v = G[k]; if (!v) return;
+        const g = /위에서/.test(v.title) ? '위에서' : /뒤에서/.test(v.title) ? '뒷모습' : group;
+        guideView(id, v, mus, k === 'front').forEach((html, i) => out.push({ group: g, cap: (v.caps || nm)[i], html }));
+      });
+      if (G.fix) fixView(G.fix).forEach((html, i) => out.push({ group: '교정', cap: i ? '○ 바른 자세' : '✕ 잘못된 자세', html: `<div class="fx ${i ? 'good' : 'bad'}">${html}</div>` }));
+    } else if (POSES[id]) {
+      const R = render(id), c = CAPS[id] || ['시작 자세', '끝 자세'];
+      const caps = R.fs.length === 3 && c.length < 3 ? [c[0], '중간 동작', c[1]] : c;
+      R.fs.forEach((q, i) => out.push({ group: '그림', cap: caps[i], html: svgOf(R, i, name + ' ' + caps[i]) }));
+    }
+    if (hasPhoto(id)) ['시작 자세', '끝 자세'].forEach((cap, i) => out.push({ group: '사진', cap: `${cap} (free-exercise-db, 퍼블릭 도메인)`, html: `<img src="img/ex/${id}-${i}.jpg" alt="${name} ${cap}" loading="lazy" decoding="async">` }));
+    return out;
   }
-  // 자세 해설이 있으면 해설, 없으면 기존 단계 그림
-  //  해설이 없어도 사진이 있으면 사진 2장
-  const show = (id, opt) => hasGuide(id) ? guide(id, opt) : hasPhoto(id) ? `<div class="guide">${photos(id)}</div>` : pair(id);
+  const legend = () => '<div class="guide"><div class="g-legend"><span class="lg mus"></span>자극이 와야 하는 곳 <span class="lg hurt"></span>아프면 안 되는 곳 <span class="lg ang"></span>각도 <span class="lg good"></span>바른 기준선 <span class="lg bad"></span>하지 말 것 <span class="lg ghost"></span>이완 자세 잔상</div></div>';
+  // 글 설명: 하는 법·주의할 점과 느낌 안내
+  function text(id) {
+    if (!hasGuide(id)) return null;
+    const G = resolve(id), M = (typeof MUSCLE !== 'undefined' && MUSCLE.MAP[id]) || null, mus = G.good || (M ? M.main : []);
+    return { how: G.how, watch: G.watch, feel: `
+      <div class="g-feel good"><b>여기가 뻐근하면 제대로</b> ${mus.map(m => MUSCLE.NAMES[m] || m).join(' · ')}</div>
+      ${G.bad && G.bad.length ? `<div class="g-feel bad"><b>여기가 아프면 자세가 잘못된 것</b><ul>${G.bad.map(x => `<li><b>${HURT_NAME[x.z]}</b> → ${x.t}</li>`).join('')}</ul></div>` : ''}
+      ${G.keys ? `<div class="g-keys">${G.keys.map(k => `<span>${k}</span>`).join('')}</div>` : ''}` };
+  }
 
-  return { svg, pair, frames, guide, show, hasGuide, hasPhoto, has: id => !!POSES[id] };
+  return { svg, pair, frames, slides, legend, text, hasGuide, hasPhoto, has: id => !!POSES[id] };
 })();
