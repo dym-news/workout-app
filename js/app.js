@@ -169,7 +169,7 @@ function timerInfo() {
   }
   if (w && w.phase === 'warmup' && w.warm && w.warm.start) {
     const el = (now - w.warm.start) / 1000;
-    return { title: `준비운동 ${mmss(el)}`, body: el < 300 ? `5분까지 ${mmss(300 - el)} · ${hms(w.warm.start + 300000)}에 알려요` : '5분 지났어요 · 준비운동 완료를 눌러 주세요' };
+    return el < 300 ? { title: `준비운동 ${mmss(300 - el)} 남음`, body: `${hms(w.warm.start + 300000)}에 5분이 돼요` } : { title: `준비운동 ${mmss(el)}`, body: '5분 지났어요 · 준비운동 완료를 눌러 주세요' };
   }
   if (w && w.cardio && w.cardio.runStart && typeof cardioElapsed === 'function') {
     const c = w.cardio, el = cardioElapsed(c), goal = (c.minutes || 0) * 60;
@@ -189,7 +189,8 @@ function timerPlan() {
   }
   if (w && w.phase === 'warmup' && w.warm && w.warm.start) {
     const end = w.warm.start + 300000;
-    return { show: { title: '준비운동', body: now < end ? `5분 되면 알려요 (${hms(end)})` : '5분 지났어요 · 준비운동 완료를 눌러 주세요', at: w.warm.start, countDown: false },
+    // 5분까지는 남은 시간이 줄어들고, 5분이 지나면 지난 시간이 올라감
+    return { show: now < end ? { title: '준비운동 남은 시간', body: `${hms(end)}에 5분이 돼요`, at: end, countDown: true } : { title: '준비운동', body: '5분 지났어요 · 준비운동 완료를 눌러 주세요', at: w.warm.start, countDown: false },
       alarm: !w.warm.alerted && now < end ? { at: end, title: '준비운동 5분 완료!', body: '준비운동 완료를 누르고 근력 운동을 시작하세요' } : null };
   }
   if (w && w.cardio && w.cardio.runStart && typeof cardioElapsed === 'function') {
