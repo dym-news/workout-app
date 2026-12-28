@@ -24,7 +24,33 @@ function wLabel(ex, w) {
   if (w === 0) return '맨손';
   return `${fmt(w)}kg`;
 }
-function setLabel(ex, s, unit) { return `${Logic.isWeighted(ex) ? wLabel(ex, s.w) + ' × ' : ''}${s.r}${unit}`; }
+function setLabel(ex, s, unit) { return `${Logic.isWeighted(ex) ? wLabel(ex, s.w) + (s.bar ? ` (원판 ${fmt(Math.max(0, s.w - s.bar))})` : '') + ' × ' : ''}${s.r}${unit}`; }
+// 바벨 봉 무게: 일반 바벨·스미스 머신·EZ바 중 고르면 봉 무게를 더함. 입력은 끼운 원판만.
+//  저장은 예전처럼 '전체 무게'(봉 포함, w)에 봉 무게(bar)를 함께 적음 → 예전 기록·다음 목표의 뜻은 그대로
+const BAR_TYPES = {
+  olympic: { name: '일반 바벨', kg: 20, note: '보통 올림픽 봉 20kg' },
+  smith: { name: '스미스 머신', kg: 10, note: '기계마다 약 6~20kg · 기계에 적힌 값으로 맞춰 주세요' },
+  ez: { name: 'EZ바', kg: 10, note: '굽은 짧은 봉 · 봉마다 달라요' },
+  none: { name: '전체 무게로', kg: 0, note: '봉을 포함한 전체 무게를 넣어요' },
+};
+const usesBar = ex => !!ex && Logic.isWeighted(ex) && (ex.equip === 'barbell' || /^smith/.test(ex.id));
+// 무게로 칼로리를 계산하는 운동: 바벨·머신·케이블 근력 (덤벨은 한 손 무게로 적어 빼고, 맨손·복부도 뺌)
+const byLoad = ex => !!ex && Logic.isWeighted(ex) && ['barbell', 'machine', 'cable'].includes(ex.equip) && ['weights', 'sqdl'].includes(ex.mk || 'weights');
+const lastFatPct = () => { const b = (S.body || []).filter(x => x.fatPct > 0); return b.length ? b[b.length - 1].fatPct : null; };
+// 근력 한 운동의 칼로리. 무게 방식이 안 되면(인바디 체지방률·키·나이 없음) 예전처럼 MET × 체중 × 시간
+function liftCalc(ex, sets, rating, min) {
+  const p = S.profile, kg = p.weight, met = Logic.strengthMET(ex, rating, sets[sets.length - 1].w).met;
+  const base = { met, kcal: Logic.kcal(met, kg, min), net: Logic.netKcal(met, kg, min), how: 'met' };
+  if (!byLoad(ex)) return base;
+  const vol = sets.reduce((a, s) => a + (s.w || 0) * (s.r || 0), 0);
+  const n = Logic.liftNet({ height: p.height, age: p.age, kg, fatPct: lastFatPct(), vol });
+  if (n == null) return Object.assign(base, { noFat: true });
+  return { met, net: n, kcal: n + kg * min / 60, how: 'load', vol };
+}
+const barDefault = ex => /^smith/.test(ex.id) ? 'smith' : ['barbell_curl', 'preacher_curl'].includes(ex.id) ? 'ez' : 'olympic';
+const barType = ex => (S.profile && S.profile.barOf && S.profile.barOf[ex.id]) || barDefault(ex);
+const barKgOf = type => type === 'none' ? 0 : ((S.profile && S.profile.barKg && S.profile.barKg[type] != null) ? S.profile.barKg[type] : BAR_TYPES[type].kg);
+const barOfEx = ex => usesBar(ex) ? barKgOf(barType(ex)) : 0;
 
 function toast(msg) {
   const t = $('#toast'); t.textContent = msg; t.classList.add('show');
@@ -99,7 +125,8 @@ function clearAlarmNotify() {
 }
 // 한 번 울리기: 휴대폰 알림(소리 모드 따름) 또는 앱 소리·진동
 function ringOnce(title, msg, sec = 3) {
-  if (phoneAlarm()) { alarmNotify(title, msg); return; }
+  // 휴대폰 알림 방식이어도 앱을 보고 있으면 진동을 함께 (알림 소리가 화면 위에서 안 나는 휴대폰 대비)
+  if (phoneAlarm()) { alarmNotify(title, msg); if (!document.hidden) vibrate(sec >= 3 ? RING : [600, 150, 600]); return; }
   vibrate(sec >= 3 ? RING : [600, 150, 600]); loudBeep(sec);
   if (document.hidden) notify(title, msg);
 }
@@ -124,21 +151,44 @@ function stopAlert(keepPopup) {
   vibrate(0);
   if (!keepPopup) { $('#alert-pop').classList.remove('active'); clearAlarmNotify(); }
 }
-// 상태표시줄(알림 창)에 휴식 남은 시간 표시 — 소리·진동 없이 5초마다 갱신
-function restNotify() {
+// 상태표시줄(알림 창) 타이머: 휴식 남은 시간 · 준비운동 · 유산소 시간을 1초마다 갱신 (소리·진동 없이)
+//  화면이 꺼지거나 다른 앱을 보면 크롬이 앱을 멈출 수 있어(안드로이드는 약 1분 뒤) '몇 시 몇 분에 끝나는지'도 함께 적음
+const hms = t => { const d = new Date(t); return `${pad2(d.getHours())}:${pad2(d.getMinutes())}:${pad2(d.getSeconds())}`; };
+function timerInfo() {
+  const w = S.workout, now = Date.now();
+  if (S.rest) {
+    const left = Math.max(0, (S.rest.end - now) / 1000);
+    const it = w && w.items && curItem();
+    const n = it ? it.sets.findIndex(x => !x.done) + 1 : 0;
+    return { title: `휴식 ${mmss(left)} 남음`, body: `${hms(S.rest.end)}에 끝나요${it && n ? ` · 다음 ${EX[it.exId].name} ${n}세트 (${setLabel(EX[it.exId], it.sets[n - 1], it.presc.unit)})` : ''}` };
+  }
+  if (w && w.phase === 'warmup' && w.warm && w.warm.start) {
+    const el = (now - w.warm.start) / 1000;
+    return { title: `준비운동 ${mmss(el)}`, body: el < 300 ? `5분까지 ${mmss(300 - el)} · ${hms(w.warm.start + 300000)}에 알려요` : '5분 지났어요 · 준비운동 완료를 눌러 주세요' };
+  }
+  if (w && w.cardio && w.cardio.runStart && typeof cardioElapsed === 'function') {
+    const c = w.cardio, el = cardioElapsed(c), goal = (c.minutes || 0) * 60;
+    return { title: `유산소 ${mmss(el)}`, body: goal && el < goal ? `목표 ${c.minutes}분까지 ${mmss(goal - el)} · ${hms(now + (goal - el) * 1000)}에 알려요` : `${EX[c.exId] ? EX[c.exId].name : '유산소'} 진행 중` };
+  }
+  return null;
+}
+function timerNotify(force) {
   try {
-    if (!S.rest || !('Notification' in window) || Notification.permission !== 'granted' || !navigator.serviceWorker) return;
-    const left = Math.max(0, (S.rest.end - Date.now()) / 1000);
-    const it = S.workout && S.workout.items && curItem();
-    const n = it ? it.sets.findIndex(s => !s.done) + 1 : 0;
-    S.rest.noted = Date.now();
-    navigator.serviceWorker.ready.then(reg => reg.showNotification(`휴식 중 · ${mmss(left)} 남음`, {
-      body: it && n ? `다음: ${EX[it.exId].name} ${n}세트 (${setLabel(EX[it.exId], it.sets[n - 1], it.presc.unit)})` : '다음 세트 준비',
-      tag: 'rest-timer', renotify: false, silent: true, requireInteraction: true, icon: 'icons/icon-192.png', badge: 'icons/icon-192.png',
+    if (!notifyOK()) return;
+    const now = Date.now();
+    if (!force && now - (S.tnLast || 0) < 950) return;
+    S.tnLast = now;
+    const t = timerInfo();
+    if (!t) { if (S.tnShown) clearRestNotify(); return; }
+    S.tnShown = true;
+    navigator.serviceWorker.ready.then(reg => reg.showNotification(t.title, {
+      body: t.body, tag: 'rest-timer', renotify: false, silent: true, requireInteraction: true, icon: 'icons/icon-192.png', badge: 'icons/icon-192.png',
     }));
   } catch (e) { /* 알림 불가 */ }
 }
+const restNotify = () => timerNotify(true);
 function clearRestNotify() {
+  S.tnShown = false;
   try { if (navigator.serviceWorker) navigator.serviceWorker.ready.then(reg => reg.getNotifications({ tag: 'rest-timer' }).then(list => list.forEach(x => x.close()))); } catch (e) { /* 무시 */ }
 }
 // 운동하는 동안 화면이 꺼지지 않게
@@ -148,7 +198,10 @@ async function keepAwake(on) {
     if (!on && S.wake) { await S.wake.release(); S.wake = null; }
   } catch (e) { /* 지원 안 함 */ }
 }
-document.addEventListener('visibilitychange', () => { if (!document.hidden && S.workout) keepAwake(true); });
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden && S.workout) keepAwake(true);
+  if (!document.hidden && S.rest && S.rest.end <= Date.now()) endRest(true);   // 멈춰 있던 사이 휴식이 끝났으면 바로 알림
+});
 
 // ---------- 저장 ----------
 async function loadAll() {
@@ -716,7 +769,7 @@ function recAddBox(sid, day, where) {
   return `<div class="card tight" style="background:var(--surface);margin-top:var(--sp-2)">
     <div class="card-title">${ex.name} <button class="btn small" data-act="recAddPick" data-id="">운동 바꾸기</button></div>
     ${f.sets.map((x, i) => `<div class="set-edit"><span class="lb">${i + 1}세트</span>
-      ${weighted ? `<input type="number" inputmode="decimal" step="any" value="${x.w}" data-radd="w" data-i="${i}" aria-label="무게"><span class="u">kg</span>` : ''}
+      ${weighted ? `<input type="number" inputmode="decimal" step="any" value="${x.w}" data-radd="w" data-i="${i}" aria-label="무게"><span class="u">kg${usesBar(ex) ? ' 봉 포함' : ''}</span>` : ''}
       <input type="number" inputmode="numeric" value="${x.r}" data-radd="r" data-i="${i}" aria-label="횟수"><span class="u">${unit}</span>
       <button class="btn small" data-act="recAddSetDel" data-i="${i}" aria-label="세트 지우기">✕</button></div>`).join('')}
     <div class="btn-row" style="margin-top:var(--sp-2)"><button class="btn small" data-act="recAddSet">＋ 세트</button><button class="btn small" data-act="recAddClose">취소</button><button class="btn small primary" data-act="recAddSave">저장</button></div>
@@ -767,9 +820,9 @@ async function recAddSave() {
   if (any) { date = any.date; sessionId = f.sid; dayKey = any.dayKey; sessionMin = any.sessionMin; }
   else { date = new Date(f.day + 'T12:00:00').toISOString(); sessionId = Date.now(); sessionMin = minutes; }
   const last = sets[sets.length - 1];
-  const met = Logic.strengthMET(ex, 'ok', last.w).met;
+  const c = liftCalc(ex, sets, 'ok', minutes);
   const unit = Logic.prescription(ex, S.profile.level, rules()).unit;
-  await DB.put('strength', { date, sessionId, dayKey, sessionMin, exId: ex.id, sets, unit, rating: null, calib: false, minutes, kcal: Math.round(Logic.kcal(met, kg, minutes)), net: Math.round(Logic.netKcal(met, kg, minutes)), met, manual: true });
+  await DB.put('strength', Object.assign({ date, sessionId, dayKey, sessionMin, exId: ex.id, sets, unit, rating: null, calib: false, minutes, kcal: Math.round(c.kcal), net: Math.round(c.net), met: c.met, manual: true }, c.how === 'load' ? { how: 'load', vol: Math.round(c.vol) } : {}));
   // 처음 기록하는 운동이면 다음 목표를 이 기록으로 정함
   if (!S.next[ex.id]) await DB.put('next', { key: ex.id, weight: Logic.isWeighted(ex) ? last.w : 0, reps: last.r, hardStreak: 0, manual: true, updated: new Date().toISOString() });
   S.form.recAdd = null;
@@ -1025,7 +1078,7 @@ function recordRow(r, rowHtml) {
     const weighted = Logic.isWeighted(ex);
     return `<div class="small bold">${ex.name} 고치기</div>
       ${e.sets.map((x, i) => `<div class="set-edit"><span class="lb">${i + 1}세트</span>
-        ${weighted ? `<input type="number" inputmode="decimal" step="any" value="${x.w}" data-rec="w" data-i="${i}" aria-label="무게"><span class="u">kg</span>` : ''}
+        ${weighted ? `<input type="number" inputmode="decimal" step="any" value="${x.w}" data-rec="w" data-i="${i}" aria-label="무게"><span class="u">kg${usesBar(ex) ? ' 봉 포함' : ''}</span>` : ''}
         <input type="number" inputmode="numeric" value="${x.r}" data-rec="r" data-i="${i}" aria-label="횟수"><span class="u">${r.unit || '회'}</span>
         <button class="btn small" data-act="recSetDel" data-i="${i}" aria-label="세트 지우기">✕</button></div>`).join('')}
       <div class="btn-row" style="margin-top:var(--sp-2)"><button class="btn small" data-act="recSetAdd">＋ 세트</button><button class="btn small" data-act="recCancel">취소</button><button class="btn small primary" data-act="recSave">저장</button></div>`;
@@ -1069,10 +1122,11 @@ function makeItem(exId, setsCount, daily = null) {
   const presc = Logic.prescription(ex, S.profile.level, R);
   const rec = S.next[exId];
   const calib = !rec;
-  const w = calib ? ex.start : rec.weight;
+  const bar = barOfEx(ex);
+  const w = Math.max(calib ? ex.start : rec.weight, bar);   // 봉보다 가벼울 수는 없음
   const r = calib ? presc.lo : rec.reps;
   const n = setsCount || presc.sets;
-  return { exId, presc, calib, sets: Array.from({ length: n }, () => ({ w, r, done: false })), rating: null, startedAt: null, endedAt: null, applyDrop: false, found: null };
+  return { exId, presc, calib, sets: Array.from({ length: n }, () => Object.assign({ w, r, done: false }, bar ? { bar } : {})), rating: null, startedAt: null, endedAt: null, applyDrop: false, found: null };
 }
 function startWorkout() {
   unlockAudio(); askNotify();
@@ -1182,15 +1236,15 @@ RENDER.workout = () => {
   const setRows = it.sets.map((s, i) => {
     if (s.done && it.editSet === i) return `<div class="set-row current">
       <div class="head"><b>${i + 1}세트 고치기</b><span><button class="btn small" data-act="doneDel" data-i="${i}">세트 지우기</button> <button class="btn small primary" data-act="editSet" data-i="">완료</button></span></div>
-      ${weighted ? ctlRow(ex.assist ? '보조 무게' : '중량', stepper('doneW', fmt(s.w), 'kg', `data-i="${i}"`, 'inDoneW')) : ''}
+      ${weighted ? (s.bar ? ctlRow(`원판 <span class="xs muted">총 ${fmt(s.w)}kg</span>`, stepper('doneW', fmt(s.w - s.bar), 'kg', `data-i="${i}"`, 'inDoneP')) : ctlRow(ex.assist ? '보조 무게' : '중량', stepper('doneW', fmt(s.w), 'kg', `data-i="${i}"`, 'inDoneW'))) : ''}
       ${ctlRow(unit === '초' ? '시간' : '횟수', stepper('doneR', s.r, unit, `data-i="${i}" data-step="${it.presc.repStep}"`, 'inDoneR'))}
     </div>`;
     if (s.done) return `<div class="set-row done"><div class="head"><b>${i + 1}세트</b><span>${setLabel(ex, s, unit)} ✓ <button class="btn small" data-act="editSet" data-i="${i}" style="margin-left:6px">고치기</button></span></div></div>`;
     if (i !== curSet) return `<div class="set-row"><div class="head"><b>${i + 1}세트</b><span>${setLabel(ex, s, unit)}</span></div></div>`;
-    const recTxt = setLabel(ex, { w: it.calib ? ex.start : (rec ? rec.weight : s.w), r: it.calib ? it.presc.lo : (rec ? rec.reps : s.r) }, unit);
+    const recTxt = setLabel(ex, { w: it.calib ? ex.start : (rec ? rec.weight : s.w), r: it.calib ? it.presc.lo : (rec ? rec.reps : s.r), bar: s.bar }, unit);
     return `<div class="set-row current">
       <div class="head"><b>${i + 1}세트 · 지금</b><span>추천 ${recTxt}</span></div>
-      ${weighted ? ctlRow(ex.assist ? '보조 무게' : '중량', stepper('setW', fmt(s.w), 'kg', `data-i="${i}"`, 'inSetW')) : ''}
+      ${weighted ? (s.bar ? ctlRow(`원판 <span class="xs muted">양쪽 합 · 총 ${fmt(s.w)}kg</span>`, stepper('setW', fmt(s.w - s.bar), 'kg', `data-i="${i}"`, 'inSetP')) : ctlRow(ex.assist ? '보조 무게' : '중량', stepper('setW', fmt(s.w), 'kg', `data-i="${i}"`, 'inSetW'))) : ''}
       ${unit === '초' ? stopwatchHtml(it, i) : ''}
       ${ctlRow(unit === '초' ? '시간' : '횟수', stepper('setR', s.r, unit, `data-i="${i}" data-step="${it.presc.repStep}"`, 'inSetR'))}
     </div>`;
@@ -1205,6 +1259,7 @@ RENDER.workout = () => {
       ? `가벼운 무게(${ex.equip === 'barbell' ? '빈 봉' : '가장 가벼운 무게'})부터 세트마다 조금씩 올려 보세요. 목표 ${it.presc.lo}${unit}를 <b>2~3회 여유 있게</b> 할 수 있는 무게를 찾으면 돼요.`
       : '편하게 할 수 있는 만큼 하고 실제 횟수를 기록하세요. 그 횟수가 다음부터의 기준이 돼요.'}</div></details>` : ''}
     ${it.daily ? `<div class="notice info slim">${dailyRuleText(it)}</div>` : ''}
+    ${usesBar(ex) && !it.daily ? barPicker(it) : ''}
     ${setRows}
     <p class="xs muted center" style="margin:var(--sp-3) 0 0">운동 중 통증이 생기면 즉시 중단하세요.</p>
     <div class="btn-row" style="margin-top:var(--sp-3)"><button class="btn" data-act="addSet">＋ 세트 추가</button>${it.daily ? '' : '<button class="btn" data-act="toggleAlt">대체 운동</button>'}</div>
@@ -1226,9 +1281,41 @@ function setSetValue(field, i, v) {
   for (let k = i; k < it.sets.length; k++) if (!it.sets[k].done) it.sets[k][field] = v;
   saveDraft(); rerender();
 }
+// 봉 종류·무게를 바꾸면 아직 안 한 세트는: 봉끼리 바꾸면 원판 그대로(전체 무게 다시 계산),
+//  '전체 무게로'와 오갈 때는 전체 무게 그대로
+function rebar(it, newBar) {
+  it.sets.forEach(x => {
+    if (x.done) return;
+    if (!newBar) { delete x.bar; return; }
+    x.w = x.bar ? Math.round((Math.max(0, x.w - x.bar) + newBar) * 10) / 10 : Math.max(x.w, newBar);
+    x.bar = newBar;
+  });
+}
+async function setBarType(type) {
+  const it = curItem(), ex = EX[it.exId], p = S.profile;
+  p.barOf = Object.assign({}, p.barOf, { [ex.id]: type });
+  await DB.put('profile', p);
+  rebar(it, barKgOf(type)); saveDraft(); rerender();
+}
+async function setBarKg(kg) {
+  const it = curItem(), ex = EX[it.exId], type = barType(ex), p = S.profile;
+  if (type === 'none') return;
+  p.barKg = Object.assign({}, p.barKg, { [type]: kg });
+  await DB.put('profile', p);
+  rebar(it, kg); saveDraft(); rerender();
+}
+function barPicker(it) {
+  const ex = EX[it.exId], cur = barType(ex), kg = barKgOf(cur);
+  return `<div class="card tight" style="margin-top:var(--sp-3)">
+    <div class="row between"><span class="small bold">봉</span><span class="xs muted">${BAR_TYPES[cur].note}</span></div>
+    <div class="choice wrap2" style="margin-top:var(--sp-2)">${Object.entries(BAR_TYPES).map(([k, b]) => `<button class="${k === cur ? 'on' : ''}" data-act="barType" data-val="${k}">${b.name}${k === 'none' ? '' : ` ${fmt(barKgOf(k))}kg`}</button>`).join('')}</div>
+    ${cur !== 'none' ? ctlRow('봉 무게', stepper('barKg', fmt(kg), 'kg', '', 'inBarKg')) : ''}
+    <p class="xs muted" style="margin:var(--sp-2) 0 0">${cur === 'none' ? '봉을 포함한 전체 무게를 넣어요.' : '세트에는 끼운 원판(양쪽 합)만 넣으세요. 봉 무게를 더해 기록해요.'}</p>
+  </div>`;
+}
 function adjustSet(field, i, d, step) {
   const it = curItem(), s = it.sets[i];
-  if (field === 'w') setSetValue('w', i, Logic.weightStep(EX[it.exId], s.w, d, rules()));
+  if (field === 'w') setSetValue('w', i, Math.max(s.bar || 0, Logic.weightStep(EX[it.exId], s.w, d, rules())));
   else setSetValue('r', i, s.r + d * step);
 }
 
@@ -1465,7 +1552,7 @@ function doneNetSoFar() {
     const sets = it.sets.filter(s => s.done);
     if (!sets.length) return;
     const min = Math.max(1, ((it.endedAt || Date.now()) - it.startedAt) / 60000);
-    n += Logic.netKcal(Logic.strengthMET(EX[it.exId], it.rating, sets[sets.length - 1].w).met, kg, min);
+    n += liftCalc(EX[it.exId], sets, it.rating, min).net;
   });
   (w.cardios || []).forEach(c => { n += c.fixed.net; });
   return n;
@@ -1661,7 +1748,9 @@ function sessionCalc() {
     const sets = it.sets.filter(s => s.done);
     if (!sets.length) { rows.push({ name: ex.name, detail: '건너뜀', kcal: 0, net: 0, skipped: true }); return; }
     const min = Math.max(1, ((it.endedAt || Date.now()) - it.startedAt) / 60000);
-    addRow({ name: ex.name, detail: sets.map(s => setLabel(ex, s, it.presc.unit)).join(', '), rating: it.rating, it }, Logic.strengthMET(ex, it.rating, sets[sets.length - 1].w).met, min);
+    const c = liftCalc(ex, sets, it.rating, min);
+    total += c.kcal; net += c.net;
+    rows.push({ name: ex.name, detail: sets.map(s => setLabel(ex, s, it.presc.unit)).join(', '), rating: it.rating, it, kcal: c.kcal, net: c.net, met: c.met, min, how: c.how, vol: c.vol, noFat: c.noFat });
   });
   cardiosDone(w).forEach(c => {
     const ex = EX[c.exId], r = c.fixed || cardioResult(c);
@@ -1671,6 +1760,16 @@ function sessionCalc() {
   return { rows, total, net, minutes: Math.max(1, Math.round((Date.now() - w.start) / 60000)) };
 }
 
+// 요약 화면 칼로리 설명: 쓴 방식만, 한 줄씩
+function liftNote(rows) {
+  const load = rows.some(r => r.how === 'load'), noFat = rows.some(r => r.noFat);
+  const l = [];
+  if (load) l.push('바벨·머신·케이블: 키·나이·체지방·제지방과 들어 올린 총무게(무게 × 횟수)로 계산 (Lytle 2019, 오차 ±28.5kcal). 1,000kg 더 들면 약 2.5kcal 늘어요.');
+  if (noFat) l.push('인바디 체지방률을 넣으면 바벨·머신·케이블은 들어 올린 무게로 계산해요.');
+  l.push(load ? '그 밖의 운동: MET × 체중 × 시간.' : '총 소모 = MET × 체중 × 시간.');
+  l.push('순소모는 가만히 있을 때보다 더 쓴 열량이에요. 모두 추정치예요.');
+  return `<ul class="facts xs muted">${l.map(x => `<li>${x}</li>`).join('')}</ul>`;
+}
 RENDER.summary = () => {
   const w = S.workout;
   if (!w) return go('home');
@@ -1688,9 +1787,9 @@ RENDER.summary = () => {
       <div class="bar"><span class="b3" style="width:${pct}%"></span></div></div>` : ''}
     <div class="card">
       <ul class="list">${s.rows.map(r => `<li><div class="item"><span class="title">${r.name}</span><span class="side">${r.kcal ? `약 ${kc(r.kcal)}kcal` : ''}${r.rating ? `<br><span class="tag">${RATINGS[r.rating]} · ${RATING_RPE[r.rating]}</span>` : ''}</span>
-        <span class="sub">${r.detail}${r.met && !r.cardio && !r.warm ? ` · MET ${r.met}` : ''}</span></div></li>`).join('')}</ul>
+        <span class="sub">${r.detail}${r.how === 'load' ? ` · 총 ${fmt(Math.round(r.vol))}kg 들어 올림` : r.met && !r.cardio && !r.warm ? ` · MET ${r.met}` : ''}</span></div></li>`).join('')}</ul>
     </div>
-    <p class="xs muted">총 소모 = MET × 체중 × 시간. 순소모는 가만히 있을 때보다 운동으로 더 쓴 열량((MET−1) × 체중 × 시간)이에요. 모두 추정치예요.</p>
+    ${liftNote(s.rows)}
     ${cardiosDone(w).length ? '<button class="btn" data-act="cardioMore" style="margin-bottom:var(--sp-2)">＋ 유산소 하나 더 하기</button>' : ''}
     ${w.items.length ? '<button class="btn" data-act="exListFrom" style="margin-bottom:var(--sp-2)">근력 운동 고치기 (횟수·무게·세트 추가)</button>' : ''}
     <button class="btn danger" data-act="discardSession">저장하지 않고 나가기</button>
@@ -1712,7 +1811,7 @@ async function saveSession() {
     }
     if (r.cardio) continue;
     const it = r.it;
-    await DB.put('strength', Object.assign({}, base, { exId: it.exId, sets: it.sets.filter(x => x.done).map(x => ({ w: x.w, r: x.r })), unit: it.presc.unit, rating: it.rating, calib: it.calib, minutes: Math.round(r.min), kcal: Math.round(r.kcal), net: Math.round(r.net), met: r.met }));
+    await DB.put('strength', Object.assign({}, base, { exId: it.exId, sets: it.sets.filter(x => x.done).map(x => Object.assign({ w: x.w, r: x.r }, x.bar ? { bar: x.bar } : {})), unit: it.presc.unit, rating: it.rating, calib: it.calib, minutes: Math.round(r.min), kcal: Math.round(r.kcal), net: Math.round(r.net), met: r.met }, r.how === 'load' ? { how: 'load', vol: Math.round(r.vol) } : {}));
     if (it.result) await DB.put('next', { key: it.daily ? `daily:${it.exId}` : it.exId, weight: it.result.weight, reps: it.result.reps, hardStreak: it.result.hardStreak || 0, manual: !!it.result.manual, updated: date });
   }
   for (const [i, { c, res: x }] of s.rows.filter(r => r.cardio).entries()) {
@@ -2036,8 +2135,11 @@ const ACT = {
     const r = Object.assign({}, list.find(x => x.id === e.id));
     if (e.store === 'strength') {
       const old = r.sets.length;
-      r.sets = e.sets.map(x => ({ w: Math.max(0, num(x.w) || 0), r: Math.max(0, Math.round(num(x.r) || 0)) })).filter(x => x.r > 0);
-      if (old) { r.kcal = Math.round((r.kcal || 0) * r.sets.length / old); r.net = Math.round((r.net || 0) * r.sets.length / old); }
+      r.sets = e.sets.map(x => { const w = Math.max(0, num(x.w) || 0); return Object.assign({ w, r: Math.max(0, Math.round(num(x.r) || 0)) }, x.bar && w >= x.bar ? { bar: x.bar } : {}); }).filter(x => x.r > 0);
+      if (r.how === 'load') { // 무게로 계산한 기록: 늘거나 준 총무게만큼만 바꿈 (1,000kg당 2.461kcal)
+        const vol = r.sets.reduce((a, x) => a + x.w * x.r, 0), d = 2.461 * (vol - (r.vol || 0)) / 1000;
+        r.kcal = Math.max(0, Math.round((r.kcal || 0) + d)); r.net = Math.max(0, Math.round((r.net || 0) + d)); r.vol = Math.round(vol);
+      } else if (old) { r.kcal = Math.round((r.kcal || 0) * r.sets.length / old); r.net = Math.round((r.net || 0) * r.sets.length / old); }
     } else {
       const m = Math.max(1, Math.round(num(e.minutes) || r.minutes)), kcalM = num(e.kcal);
       r.level = num(e.level); r.km = num(e.km);
@@ -2096,7 +2198,9 @@ const ACT = {
   jumpEx: el => jumpEx(+el.dataset.i),
   backToFront,
   editSet: el => { curItem().editSet = el.dataset.i === '' ? null : +el.dataset.i; saveDraft(); rerender(); },
-  doneW: el => { const it = curItem(), x = it.sets[+el.dataset.i]; x.w = Logic.weightStep(EX[it.exId], x.w, +el.dataset.d, rules()); saveDraft(); rerender(); },
+  doneW: el => { const it = curItem(), x = it.sets[+el.dataset.i]; x.w = Math.max(x.bar || 0, Logic.weightStep(EX[it.exId], x.w, +el.dataset.d, rules())); saveDraft(); rerender(); },
+  barType: el => setBarType(el.dataset.val),
+  barKg: el => setBarKg(Math.max(0, barKgOf(barType(EX[curItem().exId])) + (+el.dataset.d) * 0.5)),
   doneR: el => { const x = curItem().sets[+el.dataset.i]; x.r = Math.max(1, x.r + (+el.dataset.d) * (+el.dataset.step)); saveDraft(); rerender(); },
   doneDel: el => { const it = curItem(); if (it.sets.length <= 1) { toast('세트가 하나뿐이에요'); return; } if (!confirm(`${+el.dataset.i + 1}세트를 지울까요?`)) return; it.sets.splice(+el.dataset.i, 1); it.editSet = null; saveDraft(); rerender(); },
   recAddOpen: el => { S.form.recAdd = { key: el.dataset.sid ? 's' + el.dataset.sid : 'd' + el.dataset.day, sid: el.dataset.sid ? +el.dataset.sid : null, day: el.dataset.day || null, where: el.dataset.where, exId: null, sets: [] }; S.form.recEdit = null; rerender(); },
@@ -2210,6 +2314,9 @@ document.addEventListener('click', e => {
 // 숫자 직접 입력칸
 const INPUT = {
   inSetW: (el, v) => setSetValue('w', +el.dataset.i, v),
+  inSetP: (el, v) => { const s = curItem().sets[+el.dataset.i]; setSetValue('w', +el.dataset.i, (s.bar || 0) + Math.max(0, v)); },
+  inDoneP: (el, v) => { const x = curItem().sets[+el.dataset.i]; x.w = Math.round(((x.bar || 0) + Math.max(0, v)) * 10) / 10; saveDraft(); rerender(); },
+  inBarKg: async (el, v) => setBarKg(Math.max(0, Math.round(v * 10) / 10)),
   inSetR: (el, v) => setSetValue('r', +el.dataset.i, v),
   inDoneW: (el, v) => { curItem().sets[+el.dataset.i].w = Math.max(0, Math.round(v * 10) / 10); saveDraft(); rerender(); },
   inDoneR: (el, v) => { curItem().sets[+el.dataset.i].r = Math.max(1, Math.round(v)); saveDraft(); rerender(); },
@@ -2258,9 +2365,9 @@ setInterval(() => {
     updateRestRing();
     const left = S.rest.end - Date.now();
     if (!S.rest.warned && left <= 10000) { S.rest.warned = true; if (!phoneAlarm()) { vibrate(200); beep(1); } }   // 10초 전 예고 (앱 소리 모드만)
-    if (left > 0 && Date.now() - (S.rest.noted || 0) >= 5000) restNotify();               // 상태표시줄 갱신
     if (left <= 0) endRest(true);
   }
+  timerNotify();   // 상태표시줄 남은 시간 (1초마다)
   const w = S.workout;
   if (!w) return;
   if (w.phase === 'warmup' && w.warm.start) {
@@ -2268,12 +2375,12 @@ setInterval(() => {
     if (!w.warm.alerted && Date.now() - w.warm.start >= 5 * 60000) { w.warm.alerted = true; saveDraft(); strongAlert('준비운동 5분 완료!', '준비운동 완료를 누르고 근력 운동을 시작하세요'); }
   }
   if (S.screen === 'workout' && w.phase === 'strength' && !S.rest) swTick();
-  if (S.screen === 'cardio' && w.cardio && w.cardio.runStart) {
+  if (w.cardio && w.cardio.runStart) {   // 다른 화면을 보고 있어도 목표 시간 알림
     const c = w.cardio, el = cardioElapsed(c);
-    const t = $('#c-timer'); if (t) t.textContent = mmss(el);
+    const t = S.screen === 'cardio' && $('#c-timer'); if (t) t.textContent = mmss(el);
     if (c.intensity === 'high') {
       const ph = intervalPhase(el);
-      const pe = $('#c-phase'); if (pe) pe.textContent = ph.name;
+      const pe = S.screen === 'cardio' && $('#c-phase'); if (pe) pe.textContent = ph.name;
       if (c.lastPhase && c.lastPhase !== ph.key) ringOnce(ph.name, '인터벌 구간이 바뀌었어요', ph.fast ? 1.5 : 1);
       c.lastPhase = ph.key;
     }

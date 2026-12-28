@@ -1,6 +1,6 @@
 /* 인터넷 없이도 열리게 하는 파일 (서비스 워커)
    앱 파일을 고친 뒤에는 아래 VERSION 숫자를 하나 올리면 휴대폰에 새 버전이 반영됩니다. */
-const VERSION = 'v33';
+const VERSION = 'v35';
 const CACHE = 'workout-app-' + VERSION;
 // 3D 자세 영상 보관함: 앱 버전이 올라가도 다시 받지 않음. 같은 이름의 영상을 새로 만들어 바꿨을 때만 숫자를 올리세요
 const POSE_CACHE = 'workout-pose-1';

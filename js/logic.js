@@ -238,6 +238,19 @@ const Logic = (() => {
   const kcal = (met, kg, minutes) => met * kg * (minutes / 60);
   const netKcal = (met, kg, minutes) => Math.max(0, met - 1) * kg * (minutes / 60);
 
+  // 근력 칼로리(무게 반영): Lytle 등 2019, Med Sci Sports Exerc 51(7):1532-1537 (PMID 30768553)
+  //  한 번 운동(7종목) 순소모 kcal = 0.874·키(cm) − 0.596·나이 − 1.016·체지방량(kg) + 1.638·제지방량(kg)
+  //                                  + 2.461·총볼륨(1,000kg 단위) − 110.742     (R 0.773, 추정 오차 ±28.5kcal)
+  //  총볼륨 = 세트 × 횟수 × 무게. 연구: 건강한 성인 52명, 머신·케이블 7종목, 1RM 60~70% 8~12회 2~3세트, VO2로 측정
+  //  앱: 볼륨 항을 뺀 몸 부분을 7로 나눠 종목마다 + 그 종목 볼륨. 체지방·제지방은 인바디 체지방률로 계산
+  const LIFT_N = 7, LIFT_VOL = 2.461;
+  function liftNet({ height, age, kg, fatPct, vol }) {
+    if (!(height > 0 && age > 0 && kg > 0 && fatPct > 0)) return null;
+    const fm = kg * fatPct / 100, lm = kg - fm;
+    const body = 0.874 * height - 0.596 * age - 1.016 * fm + 1.638 * lm - 110.742;
+    return Math.max(0, body / LIFT_N) + LIFT_VOL * (vol || 0) / 1000;
+  }
+
   // =========================================================
   // 4-1. 목표 점검 + 하루 칼로리 배분
   // =========================================================
@@ -847,6 +860,6 @@ const Logic = (() => {
     prescription, increment, weightStep, isWeighted, dropWeight, nextRec, calibrated, estMinutes,
     CARDIO_INT, cardioIntensity, cardioDefaults, cardioMinutes, cardioNext, hrRange, sessionPlan,
     DAILY_ABS, DAILY, absIndex, dailyList, dailyLabel, dailyTarget, dailyPresc, dailyNext,
-    MET_CODES, strengthMET, cardioMET, acsmTreadmill, acsmBike, treadmillMET, rowerMET, rowerWatts, hrMET, GRIPS, cardioCalc, WARMUP, WARMUP_OPTIONS, warmupOpt, kcal, netKcal,
+    MET_CODES, strengthMET, cardioMET, acsmTreadmill, acsmBike, treadmillMET, rowerMET, rowerWatts, hrMET, GRIPS, cardioCalc, WARMUP, WARMUP_OPTIONS, warmupOpt, kcal, netKcal, liftNet,
   };
 })();
