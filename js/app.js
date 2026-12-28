@@ -108,13 +108,16 @@ function notify(title, body) {
     navigator.serviceWorker.ready.then(reg => reg.showNotification(title, { body, tag: 'workout', renotify: true, requireInteraction: true, vibrate: RING, icon: 'icons/icon-192.png', badge: 'icons/icon-192.png' }));
   } catch (e) { /* 알림 불가 */ }
 }
-function askNotify() { try { if ('Notification' in window && Notification.permission === 'default') Notification.requestPermission(); } catch (e) { /* 무시 */ } }
+function askNotify() { if (NT) { ntCall('askNotifications'); return; } try { if ('Notification' in window && Notification.permission === 'default') Notification.requestPermission(); } catch (e) { /* 무시 */ } }
 // 알림 방식 (설정 › 알림)
 //  phone(기본): 휴대폰 알림으로 울림 → 소리 모드면 소리, 진동 모드면 진동, 무음·방해금지면 울리지 않음 (휴대폰이 정함)
 //  loud: 예전처럼 앱이 직접 소리·진동 (무음이어도 앱 소리가 날 수 있음)
 const notifyOK = () => { try { return 'Notification' in window && Notification.permission === 'granted' && !!navigator.serviceWorker; } catch (e) { return false; } };
 const alarmMode = () => (S.profile && S.profile.alarmMode) || 'phone';
-const phoneAlarm = () => alarmMode() === 'phone' && notifyOK();
+// 안드로이드 앱(운동관리 앱)으로 열었을 때: 알림창 타이머와 정시 알람을 휴대폰이 직접 맡음 (앱이 멈춰도 울림)
+const NT = (() => { try { const C = window.Capacitor; return C && C.isNativePlatform && C.isNativePlatform() && C.Plugins && C.Plugins.WorkoutTimer ? C.Plugins.WorkoutTimer : null; } catch (e) { return null; } })();
+const ntCall = (fn, arg) => { try { const r = NT[fn](arg); if (r && r.catch) r.catch(() => {}); return r; } catch (e) { return null; } };
+const phoneAlarm = () => alarmMode() === 'phone' && (!!NT || notifyOK());
 function alarmNotify(title, body) {
   try {
     navigator.serviceWorker.ready.then(reg => reg.showNotification(title, { body, tag: 'alarm', renotify: true, silent: false, requireInteraction: true, vibrate: RING, icon: 'icons/icon-192.png', badge: 'icons/icon-192.png' }));
@@ -125,6 +128,8 @@ function clearAlarmNotify() {
 }
 // 한 번 울리기: 휴대폰 알림(소리 모드 따름) 또는 앱 소리·진동
 function ringOnce(title, msg, sec = 3) {
+  // 앱: 소리·알림은 휴대폰 알람이 정시에 냄. 화면을 보고 있으면 진동만 함께 (앱이 직접 울리기를 고르면 소리도)
+  if (NT) { if (!document.hidden) vibrate(sec >= 3 ? RING : [600, 150, 600]); if (alarmMode() === 'loud' || S.ntPerm === 'default') loudBeep(sec); return; }
   // 휴대폰 알림 방식이어도 앱을 보고 있으면 진동을 함께 (알림 소리가 화면 위에서 안 나는 휴대폰 대비)
   if (phoneAlarm()) { alarmNotify(title, msg); if (!document.hidden) vibrate(sec >= 3 ? RING : [600, 150, 600]); return; }
   vibrate(sec >= 3 ? RING : [600, 150, 600]); loudBeep(sec);
@@ -133,7 +138,7 @@ function ringOnce(title, msg, sec = 3) {
 // 놓치지 않는 알림: 진동 3초 + 큰 소리 3초 + 깜빡이는 팝업
 //  5초 간격으로 모두 3번 울리고, 3번째가 끝나면 팝업을 저절로 닫고 다음 세트 화면으로 돌아감
 function strongAlert(title, msg) {
-  stopAlert();
+  stopAlert(false, true); // 휴대폰 알람은 지금 막 울린 것이라 닫지 않음
   const el = $('#alert-pop');
   el.innerHTML = `<h2>${title}</h2><p>${msg}</p><button class="btn big" data-act="alertOk">확인</button><p class="small" style="opacity:.8">3번 울린 뒤 저절로 닫혀요</p>`;
   el.classList.add('active');
@@ -146,10 +151,10 @@ function strongAlert(title, msg) {
     else stopAlert(); // 3번째 울림(약 3초)이 끝난 뒤 닫기
   }, 5000);
 }
-function stopAlert(keepPopup) {
+function stopAlert(keepPopup, keepNative) {
   if (S.alertTimer) { clearInterval(S.alertTimer); S.alertTimer = null; }
   vibrate(0);
-  if (!keepPopup) { $('#alert-pop').classList.remove('active'); clearAlarmNotify(); }
+  if (!keepPopup) { $('#alert-pop').classList.remove('active'); clearAlarmNotify(); if (NT && !keepNative) ntCall('dismiss'); }
 }
 // 상태표시줄(알림 창) 타이머: 휴식 남은 시간 · 준비운동 · 유산소 시간을 1초마다 갱신 (소리·진동 없이)
 //  화면이 꺼지거나 다른 앱을 보면 크롬이 앱을 멈출 수 있어(안드로이드는 약 1분 뒤) '몇 시 몇 분에 끝나는지'도 함께 적음
@@ -172,7 +177,49 @@ function timerInfo() {
   }
   return null;
 }
+// 앱: 지금 보여 줄 타이머와 울릴 알람
+function timerPlan() {
+  const w = S.workout, now = Date.now();
+  if (S.rest) {
+    const it = w && w.items && curItem();
+    const n = it ? it.sets.findIndex(x => !x.done) + 1 : 0;
+    const next = it && n ? `${EX[it.exId].name} ${n}세트` : '';
+    return { show: { title: '휴식 중', body: `${hms(S.rest.end)}에 끝나요${next ? ` · 다음 ${next} (${setLabel(EX[it.exId], it.sets[n - 1], it.presc.unit)})` : ''}`, at: S.rest.end, countDown: true },
+      alarm: { at: S.rest.end, title: '휴식 끝!', body: next ? `${next}를 시작하세요` : '다음 세트를 시작하세요' } };
+  }
+  if (w && w.phase === 'warmup' && w.warm && w.warm.start) {
+    const end = w.warm.start + 300000;
+    return { show: { title: '준비운동', body: now < end ? `5분 되면 알려요 (${hms(end)})` : '5분 지났어요 · 준비운동 완료를 눌러 주세요', at: w.warm.start, countDown: false },
+      alarm: !w.warm.alerted && now < end ? { at: end, title: '준비운동 5분 완료!', body: '준비운동 완료를 누르고 근력 운동을 시작하세요' } : null };
+  }
+  if (w && w.cardio && w.cardio.runStart && typeof cardioElapsed === 'function') {
+    const c = w.cardio, el = cardioElapsed(c), goal = (c.minutes || 0) * 60, end = now + (goal - el) * 1000;
+    const name = EX[c.exId] ? EX[c.exId].name : '유산소';
+    return { show: { title: name, body: goal && el < goal ? `목표 ${c.minutes}분 · ${hms(end)}에 알려요` : '진행 중', at: now - el * 1000, countDown: false },
+      alarm: goal && !c.goalAlerted && el < goal ? { at: end, title: '목표 시간 완료!', body: '유산소 끝 버튼을 눌러 평가해 주세요' } : null };
+  }
+  return null;
+}
+// 바뀐 것만 휴대폰에 알림 (1초 안팎의 시각 차이는 무시)
+function nativeSync() {
+  const p = timerPlan(), now = Date.now();
+  const sh = p && p.show, al = p && p.alarm, o = S.ntShow;
+  if (!sh) { if (o !== null) { ntCall('hide'); S.ntShow = null; } }
+  else if (!o || o.title !== sh.title || o.body !== sh.body || o.countDown !== sh.countDown || Math.abs(o.at - sh.at) > 1500) {
+    S.ntShow = { title: sh.title, body: sh.body, countDown: sh.countDown, at: Math.round(sh.at) };
+    ntCall('show', S.ntShow);
+  }
+  const a = S.ntAlarm;
+  if (al) {
+    if (!a || Math.abs(a.at - al.at) > 1500 || a.title !== al.title || a.body !== al.body) { S.ntAlarm = { at: Math.round(al.at), title: al.title, body: al.body }; ntCall('schedule', S.ntAlarm); }
+  } else if (a) {
+    // 이미 울릴 시각이 됐으면 그대로 울리게 두고, 남은 알람(건너뛰기 등)만 취소
+    if (a.at > now + 1500) ntCall('cancel');
+    S.ntAlarm = null;
+  }
+}
 function timerNotify(force) {
+  if (NT) { nativeSync(); return; }
   try {
     if (!notifyOK()) return;
     const now = Date.now();
@@ -189,6 +236,7 @@ function timerNotify(force) {
 const restNotify = () => timerNotify(true);
 function clearRestNotify() {
   S.tnShown = false;
+  if (NT) { nativeSync(); return; }
   try { if (navigator.serviceWorker) navigator.serviceWorker.ready.then(reg => reg.getNotifications({ tag: 'rest-timer' }).then(list => list.forEach(x => x.close()))); } catch (e) { /* 무시 */ }
 }
 // 운동하는 동안 화면이 꺼지지 않게
@@ -212,6 +260,7 @@ async function loadAll() {
   S.cardio = await DB.all('cardio');
   S.weights = (await DB.all('weight')).sort((a, b) => a.date.localeCompare(b.date));
   S.body = (await DB.all('body')).sort((a, b) => a.date.localeCompare(b.date));
+  if (NT && !S.ntPerm) { const r = ntCall('status'); if (r) r.then(x => { S.ntPerm = x && x.notifications ? 'granted' : 'default'; }); }
   S.food = (await DB.all('food')).sort((a, b) => a.date.localeCompare(b.date));
   S.meals = await DB.all('mealLogs');     // 새 식사 기록 (단계 1)
   S.myFoods = await DB.all('myFoods');    // 직접 입력해 저장한 음식
@@ -1991,11 +2040,12 @@ RENDER.settings = () => {
 // 설정 › 알림: 휴식 끝·준비운동 5분·유산소 알림을 어떻게 울릴지
 function alarmCard() {
   const mode = alarmMode();
-  let perm = 'none'; try { perm = 'Notification' in window ? Notification.permission : 'none'; } catch (e) { /* 없음 */ }
+  let perm = 'none'; try { perm = NT ? (S.ntPerm || 'default') : 'Notification' in window ? Notification.permission : 'none'; } catch (e) { /* 없음 */ }
   const st = perm === 'granted' ? '<span class="tag success">알림 허용됨</span>'
     : perm === 'denied' ? '<span class="tag warn">알림 막힘</span>' : '<span class="tag warn">알림 허용 필요</span>';
   return `<div class="card"><div class="card-title">알림 ${st}</div>
     <p class="small muted" style="margin-top:0">휴식 끝 · 준비운동 5분 · 유산소 목표 시간 알림이에요. 다른 앱을 보거나 앞 세트를 고치는 중에도 울려요.</p>
+    ${NT ? '<p class="small" style="margin-top:0">앱에서는 휴대폰 알람이 정시에 울려요. 화면이 꺼져 있어도 울려요.</p>' : ''}
     <div class="choice col">
       <button class="${mode === 'phone' ? 'on' : ''}" data-act="alarmMode" data-val="phone" style="flex:none;min-height:0;padding:var(--sp-3) var(--sp-4)"><b style="font-size:var(--fs-md)">휴대폰 소리 설정 따르기</b><span class="xs muted">소리 모드는 소리, 진동 모드는 진동</span><span class="xs muted">무음·방해금지면 안 울려요</span></button>
       <button class="${mode === 'loud' ? 'on' : ''}" data-act="alarmMode" data-val="loud" style="flex:none;min-height:0;padding:var(--sp-3) var(--sp-4)"><b style="font-size:var(--fs-md)">항상 앱이 직접 울리기</b><span class="xs muted">예전 방식 · 무음이어도 소리가 날 수 있어요</span></button>
@@ -2032,6 +2082,13 @@ function renderDict() {
 
 async function exportBackup() {
   const data = await DB.exportAll();
+  const name = `운동기록-백업-${ymd()}.json`;
+  if (NT) { // 앱: 화면 안에서는 내려받기가 안 돼서 휴대폰 '다운로드' 폴더에 직접 저장
+    try { const r = await NT.saveFile({ name, text: JSON.stringify(data, null, 1) }); toast(r && r.where === 'download' ? `다운로드 폴더에 저장했어요 (${name})` : '공유 창에서 저장할 곳을 고르세요'); localStorage.setItem('last-backup', new Date().toISOString()); }
+    catch (e) { toast('백업 파일을 저장하지 못했어요'); }
+    if (S.screen === 'settings') rerender();
+    return;
+  }
   const blob = new Blob([JSON.stringify(data, null, 1)], { type: 'application/json' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
@@ -2069,8 +2126,8 @@ const ACT = {
   ...POSE.act,
   tab: el => go(el.dataset.to),
   alarmMode: async el => { S.profile.alarmMode = el.dataset.val; await DB.put('profile', S.profile); rerender(); },
-  notifyAsk: () => { try { Notification.requestPermission().then(() => rerender()); } catch (e) { /* 지원 안 함 */ } },
-  alarmTest: () => { unlockAudio(); askNotify(); toast('5초 뒤 울려요'); setTimeout(() => strongAlert('시험 알림', '휴식이 끝나면 이렇게 알려 드려요'), 5000); },
+  notifyAsk: () => { if (NT) { const r = ntCall('askNotifications'); if (r) r.then(x => { S.ntPerm = x && x.granted ? 'granted' : 'default'; rerender(); }); return; } try { Notification.requestPermission().then(() => rerender()); } catch (e) { /* 지원 안 함 */ } },
+  alarmTest: () => { unlockAudio(); askNotify(); toast('5초 뒤 울려요'); if (NT) ntCall('schedule', { at: Date.now() + 5000, title: '시험 알림', body: '휴식이 끝나면 이렇게 알려 드려요' }); setTimeout(() => strongAlert('시험 알림', '휴식이 끝나면 이렇게 알려 드려요'), 5000); },
   goInbody: () => { S.form.bodyTab = 'inbody'; go('body'); },
   dayPickOpen: () => { S.form.dayPick = !S.form.dayPick; rerender(); },
   dayPickClose: () => { S.form.dayPick = false; rerender(); },
