@@ -64,6 +64,8 @@ const Logic = (() => {
     '02024': [2.8, '맨손체조(크런치·플랭크), 가벼운 강도'],
     '02022': [3.8, '맨손체조(푸시업·풀업·런지), 보통 강도'],
     '02020': [7.5, '맨손체조(풀업 등), 고강도'],
+    '02143': [4.0, '운동 영상 따라 하기(유산소·근력), 보통 강도'],
+    '02145': [6.0, '운동 영상 따라 하기(유산소·근력), 고강도'],
     '01216': [5.0, '실내 자전거 60W'],
     '01220': [6.0, '실내 자전거 90~100W'],
     '01228': [8.0, '실내 자전거 126~150W'],
@@ -221,6 +223,7 @@ const Logic = (() => {
     }
     if (exId === 'elliptical') return Object.assign(code('02048'), intensity === 'low' ? { note: '가장 낮은 단계 값이라 아주 가볍게 하면 실제보다 조금 높을 수 있어요' } : {});
     if (exId === 'stair') return code(intensity === 'low' ? '17131' : '02065');
+    if (exId === 'home_cardio') return code(intensity === 'low' ? '02143' : '02145');
     return code('02054');
   }
   const WARMUP = code('17350');
@@ -319,11 +322,23 @@ const Logic = (() => {
     U: { name: '상체', parts: '가슴 · 등 · 어깨 · 팔', area: ['upper'], list: ['bench', 'lat_pulldown', 'db_shoulder', 'seated_row', 'overhead_ext', 'barbell_curl'], skipBeginner: [] },
     L: { name: '하체', parts: '허벅지 앞뒤 · 엉덩이 · 종아리', area: ['lower'], list: ['squat', 'rdl', 'leg_press', 'leg_curl', 'standing_calf'], skipBeginner: [] },
     F: { name: '전신', parts: '하체 · 가슴 · 등 · 어깨 · 복부', area: ['upper', 'lower'], list: ['leg_press', 'incline_db', 'one_arm_row', 'side_lateral', 'cable_crunch'], skipBeginner: [] },
+    // 헬스장에 못 가는 날 집에서 (맨몸) — 분할 순서에는 없고, 오늘만 골라서 함
+    HU: { name: '집 상체', parts: '가슴 · 어깨 · 허리·등 · 삼두', need: '바퀴 없는 의자 1개, 매트', area: ['upper'], list: ['pushup', 'pike_pushup', 'superman', 'chair_dip'], skipBeginner: ['pike_pushup'], home: true },
+    HL: { name: '집 하체', parts: '허벅지 앞 · 엉덩이 · 종아리', need: '매트', area: ['lower'], list: ['bw_squat', 'bw_lunge', 'glute_bridge', 'bw_calf'], skipBeginner: [], home: true },
+    HF: { name: '집 전신', parts: '하체 · 가슴 · 허리·등 · 복부', need: '매트', area: ['upper', 'lower'], list: ['bw_squat', 'pushup', 'bw_lunge', 'superman', 'mountain_climber'], skipBeginner: [], home: true },
     // 쉬는 날 원할 때만 하는 플랭크 (순환 순서에는 들어가지 않음)
     PK: { name: '플랭크 (쉬는 날)', parts: '복부(코어)', area: [], list: ['plank'], skipBeginner: [] },
     // 근력 없이 유산소만 하는 날 (원할 때 고름 · 루틴 차례는 그대로)
     CO: { name: '유산소만', parts: '준비운동 → 유산소 (근력·복근 없이)', area: ['cardio'], list: [], skipBeginner: [], cardioOnly: true },
   };
+
+  // 집에서 하는 날: 원래 차례와 같은 부위의 집 루틴
+  const HOME_DAYS = ['HU', 'HL', 'HF'];
+  const isHome = dayKey => !!(DAYS[dayKey] && DAYS[dayKey].home);
+  function homeFor(dayKey) {
+    const a = DAYS[dayKey] ? DAYS[dayKey].area : [], up = a.includes('upper'), lo = a.includes('lower');
+    return up && !lo ? 'HU' : lo && !up ? 'HL' : 'HF';
+  }
 
   // 매일 마무리 (v15): 근력 → 복근 → 플랭크 → 유산소
   //  복근은 운동할 때마다 1가지씩 차례로 돌아감 (데드버그 → 누워서 레그레이즈 → 리버스 크런치)
@@ -483,6 +498,8 @@ const Logic = (() => {
     if (level === 'beginner') p = { sets: ex.big ? 3 : 2, lo: 10, hi: 15, rest: ex.big ? R.restBeginnerBig : R.restBeginnerSmall };
     else if (level === 'intermediate') p = { sets: ex.big ? 4 : 3, lo: 8, hi: 12, rest: R.restMid };
     else p = { sets: 4, lo: ex.big ? 6 : 10, hi: ex.big ? 10 : 15, rest: ex.big ? R.restAdvBig : R.restAdvSmall };
+    // 맨몸은 무게를 못 늘리므로 횟수를 많이 (가벼운 부하도 한계 가까이 하면 근육 성장은 비슷함: Schoenfeld 2021, PMC7927075)
+    if (ex.reps && level !== 'beginner') { p.lo = ex.reps[0]; p.hi = ex.reps[1]; }
     if (ex.unit === '초') { // 플랭크: 초 단위
       const t = { beginner: [20, 40], intermediate: [30, 60], advanced: [40, 90] }[level];
       p.lo = t[0]; p.hi = t[1];
@@ -589,6 +606,7 @@ const Logic = (() => {
     high: { name: '고강도 인터벌', hr: [80, 90], feel: '말하기 어려움', min: 20, max: 20, def: 20, ex: 'bike', allowed: ['bike', 'rower'] },
   };
   function cardioIntensity(profile, dayKey, direction, intervalsThisWeek) {
+    if (isHome(dayKey)) return { intensity: 'low', reason: '집에서는 뛰지 않는 저강도로 해요' };
     if (isLowerDay(dayKey)) return { intensity: 'low', reason: '하체 날이라 저강도만 추천해요' };
     if (direction === 'loss') {
       if (profile.level !== 'beginner' && intervalsThisWeek < 1) return { intensity: 'high', reason: '감량 목표: 이번 주 인터벌 1회를 넣어요' };
@@ -631,7 +649,8 @@ const Logic = (() => {
   function sessionPlan({ profile, dayKey, subs = {}, adds = {}, next = {}, intervalsThisWeek = 0, cardioSettings, wk = null, absTurn = 0, warmEx = 'walk' }) {
     const R = rules(profile), kg = profile.weight, level = profile.level;
     const g = goalCheck(profile, R);
-    const warmMin = 7, warmNet = netKcal(warmupOpt(warmEx).met, kg, warmMin);
+    const home = isHome(dayKey);
+    const warmMin = 7, warmNet = netKcal(warmupOpt(home ? 'calis' : warmEx).met, kg, warmMin);
     const cardioOnly = !!(DAYS[dayKey] && DAYS[dayKey].cardioOnly);
     const daily = cardioOnly ? [] : dailyList(absTurn);
     const items = dayExercises(dayKey, level, subs, adds, wk).filter(id => !daily.includes(id)).map(id => {
@@ -670,7 +689,7 @@ const Logic = (() => {
     let { intensity, reason } = cardioIntensity(profile, dayKey, g.direction, intervalsThisWeek);
     const fitMin = Math.max(0, Math.floor(remain() / 5) * 5);
     if (intensity === 'high' && fitMin < 20) { intensity = 'low'; reason = '시간이 부족해 인터벌 대신 저강도로 해요'; }
-    const exId = CARDIO_INT[intensity].ex;
+    const exId = home ? 'home_cardio' : CARDIO_INT[intensity].ex;
     const set = cardioSettings ? cardioSettings(exId, intensity) : cardioDefaults(EX[exId], intensity);
     const cm = cardioMET(exId, intensity, set, kg);
     const needNet = g.sessionTarget == null ? 0 : Math.max(0, g.sessionTarget - warmNet - strengthNet);
@@ -695,6 +714,7 @@ const Logic = (() => {
     const n = Object.assign({}, cur);
     let note = '같은 설정 유지';
     const up = () => {
+      if (ex.ctl === 'free') return '동작을 더 크고 빠르게';
       if (ex.ctl === 'speed') {
         if (intensity === 'low' && n.incline < 15) { n.incline += 1; return '경사 +1%'; }
         n.speed = round1(n.speed + 0.5); return '속도 +0.5km/h';
@@ -704,6 +724,7 @@ const Logic = (() => {
       return '단계 +1';
     };
     const down = () => {
+      if (ex.ctl === 'free') return '동작을 더 작고 천천히';
       if (ex.ctl === 'speed') {
         if (intensity === 'low' && n.incline > 0) { n.incline -= 1; return '경사 −1%'; }
         n.speed = Math.max(3, round1(n.speed - 0.5)); return '속도 −0.5km/h';
@@ -856,7 +877,7 @@ const Logic = (() => {
   }
 
   return {
-    BODY_FIELDS, bodyAssess, fatPlan, stairMET, STAIR_TARGET, stairFpm, VARIANTS, HOLIDAYS, weekIndex, variantFor, baseInDay, REGIONS, setsByRegion, weekVolume, rules, bmr, goalCheck, DAYS, cycle, splitNote, weekPlan, dayExercises, isLowerDay,
+    BODY_FIELDS, bodyAssess, fatPlan, stairMET, STAIR_TARGET, stairFpm, VARIANTS, HOLIDAYS, weekIndex, variantFor, baseInDay, REGIONS, setsByRegion, weekVolume, rules, bmr, goalCheck, DAYS, HOME_DAYS, isHome, homeFor, cycle, splitNote, weekPlan, dayExercises, isLowerDay,
     prescription, increment, weightStep, isWeighted, dropWeight, nextRec, calibrated, estMinutes,
     CARDIO_INT, cardioIntensity, cardioDefaults, cardioMinutes, cardioNext, hrRange, sessionPlan,
     DAILY_ABS, DAILY, absIndex, dailyList, dailyLabel, dailyTarget, dailyPresc, dailyNext,

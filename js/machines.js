@@ -64,6 +64,7 @@ const CARDIO_SHOW = {
   elliptical: ['kcal', 'watts', 'hr', 'level', 'km'],
   rower: ['km', 'watts', 'hr', 'kcal'],
   stair: ['mets', 'floors', 'steps', 'level', 'kcal'],
+  home_cardio: ['hr'],
 };
 function cardioModel(exId, id) {
   for (const [brand, list] of CARDIO_MODELS[exId] || []) { const m = list.find(x => x.id === id); if (m) return Object.assign({ brand }, m); }

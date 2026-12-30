@@ -193,7 +193,7 @@ const FIG = (() => {
     ],
     // ---------- 복부 ----------
     plank: [
-      { hip: [50, 82], t: 82, l: [-58, -90], a: [0, 90], toe: [0, 0], zoom: 1.1 },
+      { hip: [46.3, 84.9], t: 105.6, l: [-74.4, -90], a: [0, 90], toe: [0, 0], zoom: 1.1 },
       { foot: [12, 92], t: 102.5, l: [-77.5, -77.5], a: [0, 90], toe: [0, 0], zoom: 1.1, props: [['cable', ['f', 0, -9], ['h', 2, -9]]] },
     ],
     crunch: [
@@ -267,7 +267,7 @@ const FIG = (() => {
       { hip: [48, 76], t: -59, l: [103, 15], a: [100, 90] },
     ],
     side_plank: [
-      { hip: [50, 82], t: 82, l: [-58, -90], a: [0, 90], a2: [120, 60], toe: [0, 0], zoom: 1.1 },
+      { hip: [46.3, 84.9], t: 105.6, l: [-74.4, -90], a: [0, 90], a2: [120, 60], toe: [0, 0], zoom: 1.1 },
       { foot: [12, 92], t: 102.5, l: [-77.5, -77.5], a: [0, 90], a2: [180, 180], toe: [0, 0], zoom: 1.1, props: [['cable', ['f', 0, -9], ['h', 2, -9]]] },
     ],
     dead_bug: [
@@ -281,6 +281,27 @@ const FIG = (() => {
     mountain_climber: [
       { foot: [12, 92], l: [-65.4, -65.4], l2: [-65.4, -65.4], t: 114.6, a: [0, 0], toe: [0, 0], toe2: [0, 0], props: [['arrow', [26, 70], [46, 64]]] },
       { hip: [46.5, 76.2], l: [95, -30], l2: [-65.4, -65.4], t: 114.6, a: [0, 0], toe: [0, 0], toe2: [0, 0] },
+    ],
+    // ---------- 집에서 하는 맨몸 운동 ----------
+    pike_pushup: [
+      { foot: [22, 92], l: [-30, -30], t: 48, handAt: [74, 92], elb: [0, -1], toe: [2, 0] },
+      { foot: [22, 92], l: [-37, -37], t: 38, handAt: [74, 92], elb: [-0.2, -1], toe: [2, 0] },
+    ],
+    superman: [
+      { hip: [46, 89], t: 90, l: [-90, -90], a: [90, 90], toe: [-4, 0] },
+      { hip: [46, 89], t: 98, t2: 112, l: [-100, -104], a: [108, 104], toe: [-4, -1] },
+    ],
+    chair_dip: [
+      { hip: [47, 66], t: 180, l: [70, 5], handAt: [37, 66], elb: [-1, 0], props: [['pad', [16, 68], [38, 68]], ['line', [17, 68], [17, 40]], ['line', [18, 68], [18, 92]], ['line', [36, 68], [36, 92]]] },
+      { hip: [47, 74.5], t: 178, l: [96.3, 1.9], handAt: [37, 66], elb: [-1, 0], props: [['pad', [16, 68], [38, 68]], ['line', [17, 68], [17, 40]], ['line', [18, 68], [18, 92]], ['line', [36, 68], [36, 92]]] },
+    ],
+    bw_lunge: [
+      S({ a: [0, 0] }),
+      { hip: [47, 73], t: 180, l: [90, 0], l2: [-22, -95], a: [-30, 90] },
+    ],
+    bw_calf: [
+      S({ a: [55, 100], props: [['line', [76, 14], [76, 92]], ['arrow', [40, 90], [40, 78]]] }),
+      { foot: [50, 86], t: 180, l: [0, 0], a: [55, 100], toe: [6, 6], props: [['line', [76, 14], [76, 92]]] },
     ],
     // ---------- 기구 변형 ----------
     // 시티드 레그 컬: 다리를 앞으로 편 채 앉아서 발뒤꿈치를 의자 밑으로 당김
@@ -356,6 +377,10 @@ const FIG = (() => {
       { hip: [45, 80], t: 160, l: [124, 48], a: [110, 95], props: [['line', [5, 86], [95, 86]], ['pad', ['p', -6, 3], ['p', 6, 3]], ['pad', [79, 72], [79, 88]], ['circle', [89, 74], 6], ['cable', 'w', [86, 72]], ['handle', 'w']] },
       { hip: [37, 81], t: 200, l: [90, 90], a: [-80, 90], props: [['line', [5, 86], [95, 86]], ['pad', ['p', -6, 3], ['p', 6, 3]], ['pad', [79, 72], [79, 88]], ['circle', [89, 74], 6], ['cable', 'w', [86, 72]], ['handle', 'w']] },
     ],
+    home_cardio: [
+      S({ l2: [88, 0], a: [40, 110], a2: [-35, 40] }),
+      S({ l: [88, 0], l2: [0, 0], foot: undefined, hip: [50, 54], a: [-35, 40], a2: [40, 110] }),
+    ],
     stair: [
       { hip: [42, 49], t: 175, l: [45, -15], l2: [-8, 0], a: [70, 60], props: [['poly', [[18, 92], [18, 87], [40, 87], [40, 81], [60, 81], [60, 75], [82, 75], [82, 92]]], ['line', [60, 40], [88, 40]], ['line', [88, 40], [88, 75]]] },
       { hip: [48, 43], t: 175, l: [4, 4], l2: [46, 10], a: [60, 50], props: [['poly', [[18, 92], [18, 87], [40, 87], [40, 81], [60, 81], [60, 75], [82, 75], [82, 92]]], ['line', [60, 40], [88, 40]], ['line', [88, 40], [88, 75]]] },
@@ -377,6 +402,8 @@ const FIG = (() => {
     reverse_crunch: ['시작: 무릎 90도로 들기', '끝: 골반 말아 엉덩이 들기'],
     dead_bug: ['시작: 팔·무릎 들기', '끝: 반대 팔·다리 뻗기'],
     bird_dog: ['시작: 네발 자세', '끝: 반대 팔·다리 뻗기'],
+    superman: ['시작: 엎드려 팔 뻗기', '끝: 가슴·다리 살짝 들기'],
+    home_cardio: ['무릎 높이 올려 걷기', '반대쪽 무릎'],
     mountain_climber: ['시작: 푸시업 자세', '끝: 무릎을 가슴으로 (번갈아)'],
   };
 
@@ -397,7 +424,7 @@ const FIG = (() => {
     const s = add(c, dir(q.t2 !== undefined ? q.t2 : q.t), 11 * (q.tl || 1));
     // 목: nk 만큼 앞으로 숙임(+) / 젖힘(−). 정면 그림은 기울이지 않음
     const na = (q.t2 !== undefined ? q.t2 : q.t) - (q.front ? 0 : (q.nk || 0));
-    const P = { p: hip, c, s, na, h: add(s, dir(na), 9), gz: q.gaze !== undefined ? q.gaze : na - 90 };
+    const P = { p: hip, c, s, na, h: add(s, dir(na), q.hd !== undefined ? q.hd : 9), gz: q.gaze !== undefined ? q.gaze : na - 90 };
     // 정면 그림이면 어깨·골반에 너비를 줌 (몸통 방향에 직각으로)
     const so = q.front ? (q.sw || 5) : 0, ho = q.front ? (q.hw || 3) : 0, sd = dir(q.t - 90);
     P.s1 = add(s, sd, so); P.s2 = add(s, sd, -so);
@@ -445,6 +472,7 @@ const FIG = (() => {
   function prop(P, pr) {
     const [type, ...a] = pr;
     switch (type) {
+      case 'top': case 'mid': return prop(P, a[0]);   // ['top', 기구] 몸보다 앞에, ['mid', 기구] 몸통 앞·팔 뒤에 그림
       case 'plate': {   // 바벨을 옆에서(봉 끝 방향으로) 본 모습: 반투명 원판 + 봉 끝(손 안)
         const c = HP(P, a[0]), r = a[1] || 8;
         return circ('fig-plate-disc', c, r) + circ('fig-plate-disc', c, r * 0.35) + circ('fig-metal', c, 1.05) + circ('fig-metal-end', c, 0.45);
@@ -525,9 +553,9 @@ const FIG = (() => {
     }
     return '';
   }
-  const FRONT_PROPS = ['plate', 'db', 'dbe', 'handle', 'roller', 'arrow', 'padf', 'bar', 'dbt', 'thick'];
+  const FRONT_PROPS = ['top', 'plate', 'db', 'dbe', 'handle', 'roller', 'arrow', 'padf', 'bar', 'dbt', 'thick'];
   // 손에 쥔 바벨(정면)은 몸 위·팔 아래에 그려서 주먹이 봉을 감싸 보이게
-  const MID_PROPS = ['barbell', 'gripbar'];
+  const MID_PROPS = ['barbell', 'gripbar', 'mid'];
   // 설명 표시(각도·기준선·말풍선)는 맨 위에 그림
   const MARKS = ['ang', 'guide', 'bad', 'note', 'gaze', 'spot', 'rline'];
   const textW = t => [...String(t)].reduce((w, ch) => w + (ch.charCodeAt(0) > 0x2000 ? 1 : 0.58), 0) * 3.8;
@@ -696,8 +724,9 @@ const FIG = (() => {
     }
     const u = unit(toe);
     let n = perp(u); if ((k[0] - f[0]) * n[0] + (k[1] - f[1]) * n[1] > 0) n = [-n[0], -n[1]];   // n: 바닥 쪽
-    if (front) {   // 누운 모습을 위에서: 발끝 방향으로
-      const body = smooth([at(f, [n, -1.6], [u, -0.6]), at(f, [n, -2.2], [u, 1.6]), at(f, [n, -1.4], [u, 2.9]), at(f, [u, 3.1]), at(f, [n, 1.4], [u, 2.9]), at(f, [n, 2.2], [u, 1.6]), at(f, [n, 1.6], [u, -0.6])], 'fg-shoe');
+    if (front) {   // 누운 모습을 위에서: 발끝 방향으로 (toe 길이를 4보다 크게 주면 까치발처럼 길게)
+      const z = vlen(toe) > 4 ? vlen(toe) / 3.1 : 1;
+      const body = smooth([at(f, [n, -1.6], [u, -0.6]), at(f, [n, -2.2], [u, 1.6 * z]), at(f, [n, -1.4], [u, 2.9 * z]), at(f, [u, 3.1 * z]), at(f, [n, 1.4], [u, 2.9 * z]), at(f, [n, 2.2], [u, 1.6 * z]), at(f, [n, 1.6], [u, -0.6])], 'fg-shoe');
       return body;
     }
     const P_ = (a, b) => at(f, [u, a], [n, b]);
@@ -763,7 +792,8 @@ const FIG = (() => {
   // 몸통 정면 (상의 없음: 쇄골·가슴·복근·복사근 선 + 반바지)
   function torsoFront(P, q) {
     const p = P.p, s = P.s, t = q.t, u = dir(t), sd = dir(t - 90), TL = vlen(vsub(s, p));
-    const A = (du, dw, base = s) => at(base, [u, du], [sd, dw]);
+    const sq = TL < 15 ? Math.max(0.12, TL / 22) : 1;   // 앞으로 숙이거나 누워서 짧아 보이는 몸통: 세로 무늬도 같은 비율로 줄임
+    const A = (du, dw, base = s) => at(base, [u, (base === s ? du < 0 : du > 0) ? du * sq : du], [sd, dw]);
     const side = k => [
       A(3.4, 5.4 * k, p), A(TL * 0.36, 5 * k, p), A(-8.5, 5.9 * k), A(-4.8, 6.7 * k),   // 허리 → 광배로 넓어짐
       A(-2.4, 6.9 * k), A(0.2, 6.6 * k), A(1.2, 4.2 * k), A(2.1, 2.2 * k),             // 겨드랑이 → 어깨 → 승모근 → 목
@@ -771,8 +801,15 @@ const FIG = (() => {
     const body = smooth([...side(1), A(2.4, 0), ...side(-1).reverse()], 'fg-skin');
     const sh = k => [A(4.4, 5.6 * k, p), A(0.6, 6.6 * k, p), A(-5.2, 6.7 * k, p), A(-6, 1.4 * k, p)];
     const shorts = smooth([...sh(1), A(-3.6, 0, p), ...sh(-1).reverse()], 'fg-shorts');
-    const ab = TL - 4.4;   // 어깨선 → 반바지 허리까지
+    const ab = TL / sq - 4.4;   // 어깨선 → 반바지 허리까지
     const L = [];
+    if (q.back) {   // 뒷모습: 날개뼈 · 광배 · 등 가운데 선
+      [1, -1].forEach(k => {
+        L.push(qc(A(-1.6, 2 * k), A(-5.6, 1.8 * k), A(-7, 4.6 * k)));
+        L.push(qc(A(-8.6, 5.2 * k), A(-12, 3.8 * k), A(-ab + 1.2, 1.4 * k)));
+      });
+      L.push(seg('fg-crease', A(-1, 0), A(-ab + 0.6, 0)));
+    } else {
     [1, -1].forEach(k => {
       L.push(qc(A(0.9, 1.3 * k), A(0.2, 3.4 * k), A(0.6, 5.6 * k)));                  // 쇄골
       L.push(qc(A(-6.6, 0.4 * k), A(-8.2, 3.6 * k), A(-4.4, 6.1 * k)));               // 가슴 아래
@@ -781,6 +818,7 @@ const FIG = (() => {
     });
     L.push(seg('fg-crease', A(-2.2, 0), A(-6.2, 0)));            // 가슴 가운데
     L.push(seg('fg-crease', A(-7.6, 0), A(-ab + 1, 0)));         // 복근 가운데 선
+    }
     const shade = [1, -1].map(k => smooth([A(3.4, 5.4 * k, p), A(TL * 0.36, 5 * k, p), A(-8.5, 5.9 * k), A(-4.8, 6.7 * k), A(-5.4, 5.4 * k), A(-9.5, 4.6 * k), A(TL * 0.36, 3.9 * k, p), A(3.4, 4.4 * k, p)], 'fg-shade')).join('');
     return body + shade + shorts + L.join('');
   }
@@ -843,7 +881,7 @@ const FIG = (() => {
     if (!list.length) return '';
     const u = dir(q.t), f = dir(q.t - 90), b = [-f[0], -f[1]], sd = f, axis = Math.atan2(u[1], u[0]) * 180 / Math.PI;
     const TL = vlen(vsub(P.s, P.p)), T = k => at(P.p, [u, TL * k]);
-    const out = [];
+    const out = [], sq = TL < 15 ? Math.max(0.2, TL / 22) : 1;   // 짧아 보이는 몸통이면 근육 칠도 짧게
     const side = !q.front;
     const both = (fn) => { fn(1); if (q.front) fn(-1); };
     list.forEach(m => {
@@ -867,10 +905,10 @@ const FIG = (() => {
         case 'adductors': out.push(limbSide(P.p1, P.k, 3.3, 2.6, 0)); break;
         case 'calves': out.push(limbSide(P.k, P.f, 2.4, 1.6, -1)); break;
       } else switch (m) {   // 정면·뒷면·위에서
-        case 'chest': if (!q.back) out.push(ell(T(0.8), axis, 2.6, 6.2)); break;
-        case 'abs': if (!q.back) out.push(ell(T(0.4), axis, 5.6, 2.8)); break;
-        case 'obliques': if (!q.back) both(k => out.push(ell(at(T(0.4), [sd, 4.4 * k]), axis, 4.4, 1.2))); break;
-        case 'lats': both(k => out.push(ell(at(T(0.6), [sd, 4.6 * k]), axis + 8 * k, 5.4, 1.7))); break;
+        case 'chest': if (!q.back) out.push(ell(T(0.8), axis, r1(2.6 * sq), 6.2)); break;
+        case 'abs': if (!q.back) out.push(ell(T(0.4), axis, r1(5.6 * sq), 2.8)); break;
+        case 'obliques': if (!q.back) both(k => out.push(ell(at(T(0.4), [sd, 4.4 * k]), axis, r1(4.4 * sq), 1.2))); break;
+        case 'lats': both(k => out.push(ell(at(T(0.6), [sd, 4.6 * k]), axis + 8 * k * sq, r1(5.4 * sq), 1.7))); break;
         case 'mid_back': if (q.back) out.push(ell(T(0.74), axis, 3.6, 3.4)); break;
         case 'lower_back': if (q.back) both(k => out.push(ell(at(T(0.22), [sd, 1.6 * k]), axis, 3.4, 1.1))); break;
         case 'traps': both(k => out.push(ell(at(P.s, [sd, 2.6 * k], [u, 0.6]), axis - 90 + 20 * k, 2.6, 1.3))); break;
@@ -924,7 +962,9 @@ const FIG = (() => {
     const fr = !!q.front;
     const toe1 = q.toe || (fr ? [0, 1] : [6, 0]), toe2 = q.toe2 || (fr ? [0, 1] : [6, 0]);
     const ctr = mix(P.p, P.s, 0.5);
-    const torso = (fr ? torsoFront(P, q) : torsoSide(P, q)) + headShape(P, q, fr, q.back);
+    // 정면에서 숙인 자세: 머리가 몸통보다 앞에 있으므로 팔까지 그린 뒤 맨 위에 그림
+    const headTop = fr && q.hd !== undefined && q.hd < 7.5 && !q.noGround, head = headShape(P, q, fr, q.back);
+    const torso = (fr ? torsoFront(P, q) : torsoSide(P, q)) + (headTop ? '' : head);
     const arm1 = () => ol(armShape(P.s1, P.e, P.w, fr, ctr)), arm2 = () => P.e2 ? ol(armShape(P.s2, P.e2, P.w2, fr, ctr)) : '';
     if (fr) {
       // 정면: 팔은 몸통 뒤에서 나오게(어깨가 소매 속으로), 다리·몸통·머리는 한 덩어리 윤곽선(가랑이·엉덩이 이음매 없음)
@@ -932,10 +972,13 @@ const FIG = (() => {
       if (!q.armsFront) parts.push(arm2(), arm1());
       const flat = !q.noGround;
       const delt = (sh, e) => { if (!e) return ''; const v = unit(vsub(e, sh)); return limb(at(sh, [v, -0.4]), at(sh, [v, 3]), 3.2, 2.6, 'fg-skin'); };
-      parts.push(ol((P.k2 ? legShape(P.p2, P.k2, P.f2, toe2, true, P.p, flat) : '') + legShape(P.p1, P.k, P.f, toe1, true, P.p, flat) + torso + (q.armsFront ? '' : delt(P.s1, P.e) + delt(P.s2, P.e2))));
+      const legs = (P.k2 ? legShape(P.p2, P.k2, P.f2, toe2, true, P.p, flat) : '') + legShape(P.p1, P.k, P.f, toe1, true, P.p, flat);
+      const upper = torso + (q.armsFront ? '' : delt(P.s1, P.e) + delt(P.s2, P.e2));
+      if (q.legsFront) parts.push(ol(upper), ol(legs)); else parts.push(ol(legs + upper));   // legsFront: 다리를 카메라 쪽으로 뻗은 자세
       if (opt.mus) parts.push(muscles(P, q, opt.mus, 'torso'));
       parts.push(midFront);
       if (q.armsFront) parts.push(arm2(), arm1());
+      if (headTop) parts.push(ol(head));
     } else {
       // 옆: 뒤쪽 다리·팔은 어둡게 따로, 앞쪽 다리는 몸통과 한 덩어리 윤곽선
       if (P.k2) parts.push(`<g class="fg-far">${ol(legShape(P.p2, P.k2, P.f2, toe2, false, P.p))}</g>`);
@@ -1068,6 +1111,35 @@ const FIG = (() => {
   const hasPhoto = id => typeof PHOTOS !== 'undefined' && !!PHOTOS[id];
   // GUIDE 항목 중 auto: 기본 자세 그림(POSES)의 시작·끝 자세에 덮어쓸 값(o)과 표시(props)만 적은 것을 완성함
   const MK_ALL = MARKS.concat(['arrow']);
+  // 옆모습 자세(관절 위치)를 그대로 정면 또는 위에서 본 자세로 바꿈 → 옆·정면 그림의 높이와 깊이가 서로 맞음
+  //  o.ab: 팔 [위팔, 아래팔]을 옆으로 벌린 각도(+ 바깥, − 안쪽), o.st: 다리 [허벅지, 정강이], ab2·st2: 화면 왼쪽(옆모습의 앞쪽 팔다리)만 다를 때
+  function project(sideQ, o, top) {
+    const P = solve(sideQ), R = Math.PI / 180;
+    const down = top ? P.s[0] > P.p[0] : false;   // 위에서 볼 때 머리가 오른쪽
+    const seg2 = (a, b, len, phi, sg) => {
+      let vx = (b[0] - a[0]) / len, vy = (b[1] - a[1]) / len, lat;
+      const m = Math.hypot(vx, vy) || 1e-6;
+      if (phi === undefined) lat = Math.sqrt(Math.max(0, 1 - m * m));
+      else { lat = Math.sin(phi * R); vx *= Math.cos(phi * R) / m; vy *= Math.cos(phi * R) / m; }
+      const v = top ? [vx, (down ? 1 : -1) * sg * lat] : [sg * lat, vy];
+      return [Math.atan2(v[0], v[1]) / R, Math.max(0.06, Math.hypot(v[0], v[1]))];
+    };
+    const pairOf = (p0, p1, p2, L1, L2, ph, sg) => { const A = seg2(p0, p1, L1, ph && ph[0], sg), B = seg2(p1, p2, L2, ph && ph[1], sg); return [[A[0], B[0]], [A[1], B[1]]]; };
+    const ab = o.ab || [6, 0], st = o.st || [4, 0], far = (n, k) => P[n + '2'] && k ? P[n + '2'] : P[n];
+    // 옆모습에서 앞쪽(가까운 쪽) 팔다리 = 정면 그림의 왼쪽. 위에서 볼 때는 아래쪽
+    const [k1, k2] = down ? [0, 1] : [1, 0];
+    const arm = (k, ph, sg) => pairOf(P.s, far('e', k), far('w', k), 13, 12, ph, sg);
+    const leg = (k, ph, sg) => pairOf(P.p, far('k', k), far('f', k), 19, 19, ph, sg);
+    const [a, al] = arm(k1, ab, 1), [a2, al2] = arm(k2, o.ab2 || ab, -1), [l, ll] = leg(k1, st, 1), [l2, ll2] = leg(k2, o.st2 || st, -1);
+    let len = P.s[top ? 0 : 1] - P.p[top ? 0 : 1];
+    const ax = top ? 0 : 1, flatBody = !top && len > -2.6 && len < 8;   // 몸통이 거의 수평(엎드림·누움): 어깨 높이를 맞추고 아주 짧게
+    if (flatBody) len = -2.64;
+    const hd = P.h[ax] - P.s[ax], sg = Math.sign(len) || -1;
+    const q = { front: true, a, al, a2, al2, l, ll, l2, ll2, tl: Math.max(0.12, Math.abs(len) / 22), hd: hd * sg, hip: top ? [P.p[0], 60] : [50, flatBody ? P.s[1] + 2.64 : P.p[1]], t: top ? (len < 0 ? -90 : 90) : (len < 0 ? 180 : 0) };
+    if (top) Object.assign(q, { armsFront: true, noGround: true, toe: [len < 0 ? 1 : -1, 0], toe2: [len < 0 ? 1 : -1, 0] });
+    else Object.assign(q, { toe: [0.3, 1], toe2: [-0.3, 1] }, sideQ.noGround ? { noGround: true } : {});
+    return q;
+  }
   function resolve(id) {
     const G = GUIDE[id];
     if (G._ok) return G;
@@ -1080,6 +1152,12 @@ const FIG = (() => {
         const q = Object.assign({}, b, v.all || {}, o, { props: eq.concat(o.props || []) });
         delete q.eq; v[s] = q;
       });
+    });
+    const F = G.front;
+    if (F && F.from) ['rel', 'con'].forEach(s => {
+      const o = Object.assign({}, F.all || {}, F[s] || {}), top = (o.from || F.from) === 'top';
+      const q = Object.assign(project(Object.assign({}, G.side[s], o.side || {}), o, top), o, { props: (o.eq || []).concat((F[s] || {}).props || []) });
+      ['eq', 'ab', 'ab2', 'st', 'st2', 'side', 'from'].forEach(k => delete q[k]); F[s] = q;
     });
     if (G.fix && G.fix.wrong && G.fix.wrong.s) {
       const F = G.fix, src = (G[F.view || 'side'] || G.side)[F.base || 'con'];
@@ -1101,8 +1179,9 @@ const FIG = (() => {
       const mus = G.good || (M ? M.main : []), nm = G.names || ['이완', '수축'];
       [['side', '옆모습'], ['front', '정면']].forEach(([k, group]) => {
         const v = G[k]; if (!v) return;
-        const g = /위에서/.test(v.title) ? '위에서' : /뒤에서/.test(v.title) ? '뒷모습' : group;
-        guideView(id, v, mus, k === 'front').forEach((html, i) => out.push({ group: g, cap: (v.caps || nm)[i], html }));
+        const g = /누운 채/.test(v.title) && !v.rel.back ? '정면(위에서)' : /위에서/.test(v.title) ? '위에서' : /뒤에서/.test(v.title) ? '뒷모습' : /정면/.test(v.title) ? '정면' : group;
+        const back = html => (k === 'front' && !/class="fg-mus"/.test(html) ? ' · 자극 부위는 몸 뒤쪽' : '');   // 정면에서 안 보이는 근육
+        guideView(id, v, mus, k === 'front').forEach((html, i) => out.push({ group: g, cap: (v.caps || nm)[i] + back(html), html }));
       });
       if (G.fix) fixView(G.fix).forEach((html, i) => out.push({ group: '교정', cap: i ? '○ 바른 자세' : '✕ 잘못된 자세', html: `<div class="fx ${i ? 'good' : 'bad'}">${html}</div>` }));
     } else if (POSES[id]) {

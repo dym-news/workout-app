@@ -64,6 +64,12 @@ const MUSCLE = (() => {
     dead_bug: { main: ['abs'], sub: ['obliques'], feel: '허리를 바닥에 붙인 채 아랫배가 버텨요.' },
     bird_dog: { main: ['lower_back', 'abs'], sub: ['glutes', 'rear_delt'], feel: '허리와 배가 흔들리지 않게 버티는 느낌이에요.' },
     mountain_climber: { main: ['abs'], sub: ['front_delt', 'quads'], feel: '배에 힘이 들어가고 숨이 차요.' },
+    // ---- 집에서 하는 맨몸 운동 ----
+    pike_pushup: { main: ['front_delt', 'side_delt'], sub: ['triceps', 'chest'], feel: '어깨 위쪽과 팔 뒤쪽이 뻐근해요. 가슴에만 힘이 들어가면 엉덩이를 더 높이 드세요.' },
+    superman: { main: ['lower_back', 'glutes'], sub: ['mid_back', 'hams', 'rear_delt'], feel: '허리와 엉덩이가 함께 단단해져요. 허리만 찌릿하면 낮게 들거나 멈추세요.' },
+    chair_dip: { main: ['triceps'], sub: ['chest', 'front_delt'], feel: '팔 뒤쪽이 타는 느낌이에요. 어깨 앞이 아프면 깊이를 줄이세요.' },
+    bw_lunge: { main: ['quads', 'glutes'], sub: ['hams', 'calves'], feel: '앞다리 허벅지와 엉덩이가 뻐근해요.' },
+    bw_calf: { main: ['calves'], sub: [], feel: '맨 위에서 종아리가 꽉 조여요.' },
     // ---- 기구 변형 ----
     seated_leg_curl: { main: ['hams'], sub: ['calves'], feel: '허벅지 뒤가 늘어난 채로 강하게 조여요. 누워서 하는 것보다 근육이 더 늘어난 자세라 성장에 유리하다는 연구가 있어요.' },
     incline_leg_press: { main: ['quads', 'glutes'], sub: ['hams'], feel: '허벅지 앞과 엉덩이가 타는 느낌이에요. 등이 기대져 있어 허리 부담이 적어요.' },
@@ -81,6 +87,7 @@ const MUSCLE = (() => {
     bike: { main: ['quads'], sub: ['glutes', 'calves'], feel: '허벅지 앞이 주로 쓰여요.' },
     elliptical: { main: ['quads', 'glutes'], sub: ['hams', 'chest', 'lats'], feel: '다리와 함께 팔도 밀고 당기며 쓰여요.' },
     rower: { main: ['lats', 'mid_back', 'quads'], sub: ['biceps', 'glutes', 'hams'], feel: '다리로 밀고 등으로 당겨요. 팔만 쓰면 금방 지쳐요.' },
+    home_cardio: { main: ['quads', 'glutes'], sub: ['calves', 'abs', 'front_delt'], feel: '몸이 따뜻해지고 숨이 조금 차요. 대화는 될 정도예요.' },
     stair: { main: ['glutes', 'quads'], sub: ['calves', 'hams'], feel: '엉덩이와 허벅지가 따뜻해져요.' },
   };
 

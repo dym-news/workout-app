@@ -67,6 +67,8 @@ const PHOTOS = {
   db_bench: 'Dumbbell_Bench_Press',
   incline_bench: 'Barbell_Incline_Bench_Press_-_Medium_Grip',
   db_rdl: 'Stiff-Legged_Dumbbell_Deadlift',
+  superman: 'Superman',
+  bw_lunge: 'Bodyweight_Walking_Lunge',
   treadmill: 'Walking_Treadmill',
   bike: 'Bicycling_Stationary',
   elliptical: 'Elliptical_Trainer',

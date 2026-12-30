@@ -1,8 +1,9 @@
 /* =========================================================
-   운동 사전 (설계서 6장) — 근력 57개(1차 31 + 2단계 18 + 기구 변형 8) + 유산소 5개
+   운동 사전 (설계서 6장) — 근력 69개(집에서 하는 맨몸 5개 포함) + 유산소 6개
    - equip: barbell 바벨 / dumbbell 덤벨 / machine 머신 / cable 케이블 / bodyweight 맨손
    - big: 큰 근육을 여러 관절로 쓰는 운동이면 true (먼저 하고, 상급 목표 횟수 6~10회)
    - lower: 하체 운동이면 true (바벨 중량 증가 +5kg)
+   - reps: 맨몸이라 무게를 못 늘리는 운동의 목표 횟수(중급·상급) / gear: 맨손 운동인데 헬스장 기구가 필요한 것
    - start: '기준 중량 찾기' 시작 무게(kg). 0이면 맨손으로 시작
    - mk: 칼로리 계산 종류 (sqdl 스쿼트·데드리프트 / weights 일반 근력 / bw 맨손 근력 / core 복부 / cal 맨손체조)
      실제 MET 값은 js/logic.js 의 MET 계산(2024 Compendium + ACSM 공식)에서 정합니다.
@@ -158,7 +159,7 @@ const EXERCISES = [
     tips: ['무릎을 세우고 누워 손을 가슴이나 귀 옆에 둡니다.', '어깨뼈가 바닥에서 뜰 만큼만 상체를 말아 올립니다.', '내쉬며 올라가고 들이쉬며 내려옵니다.'],
     cautions: ['손으로 목을 당기지 않습니다.', '허리까지 들어 올리지 않습니다.'],
     alts: ['plank', 'hanging_leg'], mk: 'core' },
-  { id: 'hanging_leg', name: '행잉 레그 레이즈', group: 'core', part: '복부(코어)', equip: 'bodyweight', big: false, start: 0,
+  { id: 'hanging_leg', name: '행잉 레그 레이즈', group: 'core', part: '복부(코어)', equip: 'bodyweight', gear: true, big: false, start: 0,
     tips: ['봉에 매달려 어깨에 힘을 줍니다.', '다리를 모아 골반을 말아 올리듯 들어 올립니다.', '힘들면 무릎을 굽혀서 합니다.'],
     cautions: ['몸을 앞뒤로 흔들어 반동을 쓰지 않습니다.', '내릴 때 툭 떨어뜨리지 않습니다.'],
     alts: ['crunch', 'plank'], mk: 'cal' },
@@ -205,7 +206,7 @@ const EXERCISES = [
     tips: ['패드를 무릎 안쪽에 대고 다리를 벌린 채 앉습니다.', '허벅지 안쪽으로 모으며 조입니다.', '벌릴 때 안쪽이 늘어나는 느낌까지 천천히 엽니다.'],
     cautions: ['처음부터 너무 넓게 벌리지 않습니다.', '반동으로 모으지 않습니다.'],
     alts: ['bw_squat', 'lunge'], mk: 'weights' },
-  { id: 'back_ext', name: '백 익스텐션', yt: '45도 백익스텐션 자세', group: 'hams', part: '허리·엉덩이·허벅지 뒤', equip: 'bodyweight', big: false, start: 0,
+  { id: 'back_ext', name: '백 익스텐션', yt: '45도 백익스텐션 자세', group: 'hams', part: '허리·엉덩이·허벅지 뒤', equip: 'bodyweight', gear: true, big: false, start: 0,
     tips: ['패드를 골반 바로 아래에 맞추고 발을 고정합니다.', '허리를 곧게 편 채 엉덩이를 축으로 상체를 숙입니다.', '엉덩이를 조이며 몸이 일직선이 될 때까지 올라옵니다.'],
     cautions: ['일직선보다 더 뒤로 젖히지 않습니다.', '허리를 둥글게 말며 내려가지 않습니다.'],
     alts: ['rdl', 'glute_bridge', 'bird_dog'], mk: 'bw' },
@@ -214,11 +215,11 @@ const EXERCISES = [
     cautions: ['팔로 당기지 않습니다.', '엉덩이를 뒤로 빼며 앉지 않습니다.'],
     alts: ['crunch', 'hanging_leg', 'plank'], mk: 'weights' },
   // ---- 맨손 ----
-  { id: 'bw_squat', name: '맨몸 스쿼트', group: 'quads', part: '허벅지 앞·엉덩이', equip: 'bodyweight', big: true, lower: true, start: 0,
+  { id: 'bw_squat', name: '맨몸 스쿼트', group: 'quads', part: '허벅지 앞·엉덩이', equip: 'bodyweight', big: true, lower: true, start: 0, reps: [15, 25],
     tips: ['발을 어깨너비로 벌리고 팔을 앞으로 뻗습니다.', '엉덩이를 뒤로 빼며 허벅지가 바닥과 평행할 때까지 앉습니다.', '발 전체로 밀며 일어섭니다.'],
     cautions: ['무릎이 안쪽으로 모이지 않게 합니다.', '발뒤꿈치가 뜨지 않게 합니다.'],
-    alts: ['squat', 'leg_press', 'lunge'], mk: 'bw' },
-  { id: 'glute_bridge', name: '글루트 브릿지', group: 'hams', part: '엉덩이', equip: 'bodyweight', big: false, lower: true, start: 0,
+    alts: ['squat', 'leg_press', 'lunge', 'bw_lunge'], mk: 'bw' },
+  { id: 'glute_bridge', name: '글루트 브릿지', group: 'hams', part: '엉덩이', equip: 'bodyweight', big: false, lower: true, start: 0, reps: [12, 20],
     tips: ['누워서 무릎을 세우고 발을 엉덩이 가까이 둡니다.', '발뒤꿈치로 밀며 엉덩이를 들어 어깨~무릎을 일직선으로 만듭니다.', '맨 위에서 엉덩이를 2초 조입니다.'],
     cautions: ['허리를 과하게 젖혀 올리지 않습니다.', '무릎이 바깥이나 안쪽으로 벌어지지 않게 합니다.'],
     alts: ['hip_thrust', 'back_ext'], mk: 'bw' },
@@ -238,6 +239,28 @@ const EXERCISES = [
     tips: ['푸시업 자세에서 시작합니다.', '한쪽 무릎을 가슴 쪽으로 당겼다가 바꿉니다(양쪽 합쳐 2회가 1회).', '엉덩이 높이를 일정하게 유지합니다.'],
     cautions: ['엉덩이가 너무 높이 올라가지 않게 합니다.', '손목이 아프면 속도를 줄입니다.'],
     alts: ['plank', 'hanging_leg'], mk: 'bw' },
+
+  // ================= 집에서 하는 맨몸 운동 =================
+  { id: 'pike_pushup', name: '파이크 푸시업', group: 'shoulder', part: '어깨·삼두', equip: 'bodyweight', big: true, start: 0,
+    tips: ['푸시업 자세에서 엉덩이를 높이 들어 몸을 ㅅ자로 만듭니다.', '팔꿈치를 굽혀 정수리를 손보다 조금 앞 바닥 쪽으로 내립니다.', '손바닥으로 바닥을 밀어 처음 자세로 돌아옵니다.'],
+    cautions: ['머리가 바닥에 부딪히지 않게 천천히 내립니다.', '어깨나 목이 아프면 범위를 줄이고, 계속 아프면 푸시업으로 바꿉니다.'],
+    alts: ['pushup', 'chair_dip'], mk: 'bw' },
+  { id: 'superman', name: '슈퍼맨', yt: '슈퍼맨 운동 자세', group: 'back', part: '허리·등·엉덩이', equip: 'bodyweight', big: false, start: 0, reps: [12, 20],
+    tips: ['바닥에 엎드려 팔을 앞으로 뻗습니다.', '엉덩이를 조이며 가슴과 다리를 함께 바닥에서 살짝 듭니다.', '2초 멈춘 뒤 천천히 내립니다.'],
+    cautions: ['높이 들려고 허리를 꺾지 않습니다.', '고개를 들지 말고 시선은 바닥을 봅니다.', '허리가 아프면 멈추고 버드독으로 바꿉니다.'],
+    alts: ['bird_dog', 'glute_bridge'], mk: 'bw' },
+  { id: 'chair_dip', name: '의자 딥스', yt: '벤치 딥스 자세', group: 'triceps', part: '팔 뒤쪽(삼두)', equip: 'bodyweight', big: false, start: 0,
+    tips: ['의자 앞 끝을 손으로 잡고 엉덩이를 의자 앞으로 뺍니다. 무릎은 굽힙니다.', '팔꿈치를 뒤로 굽히며 90도까지 내려갑니다.', '손바닥으로 의자를 밀어 팔을 폅니다.'],
+    cautions: ['바퀴 달린 의자나 접이식 의자는 쓰지 않습니다. 의자 등받이를 벽에 붙입니다.', '어깨 앞쪽이 아프면 깊이를 줄이거나 푸시업으로 바꿉니다.'],
+    alts: ['pushup', 'pike_pushup'], mk: 'bw' },
+  { id: 'bw_lunge', name: '맨몸 런지', group: 'quads', part: '허벅지 앞·엉덩이', equip: 'bodyweight', big: true, lower: true, start: 0, reps: [12, 20],
+    tips: ['한 발을 크게 앞으로 내딛습니다.', '뒷무릎이 바닥에 닿기 직전까지 내려갑니다.', '앞발 뒤꿈치로 밀며 일어섭니다. 양쪽을 번갈아 하고, 한쪽씩 한 번 한 것을 1회로 셉니다.'],
+    cautions: ['앞무릎이 안쪽으로 꺾이지 않게 합니다.', '상체가 앞으로 쏠리지 않게 합니다.', '균형이 어려우면 벽을 짚고 합니다.'],
+    alts: ['bw_squat', 'glute_bridge', 'lunge'], mk: 'bw' },
+  { id: 'bw_calf', name: '맨몸 카프 레이즈', yt: '맨몸 카프레이즈 자세', group: 'calves', part: '종아리', equip: 'bodyweight', big: false, lower: true, start: 0, reps: [15, 25],
+    tips: ['벽을 가볍게 짚고 발을 골반너비로 섭니다.', '발뒤꿈치를 최대한 높이 들어 1초 멈춥니다.', '2~3초에 걸쳐 천천히 내립니다. 쉬우면 한 발씩 합니다.'],
+    cautions: ['무릎을 굽혔다 펴는 반동을 쓰지 않습니다.', '발목이 바깥으로 꺾이지 않게 합니다.'],
+    alts: ['standing_calf', 'bw_squat'], mk: 'bw' },
 
   // ================= 기구 변형 (주마다 번갈아 추천) =================
   { id: 'seated_leg_curl', name: '시티드 레그 컬', yt: '시티드 레그컬 머신 자세', group: 'hams', part: '허벅지 뒤', equip: 'machine', big: false, lower: true, start: 5,
@@ -316,9 +339,18 @@ const EXERCISES = [
     tips: ['발 전체로 계단을 딛습니다.', '상체를 곧게 세우고 손잡이는 가볍게 잡습니다.', '처음에는 느린 속도로 시작합니다.'],
     cautions: ['손잡이에 매달리듯 기대지 않습니다.', '발끝으로만 딛지 않습니다.'],
     alts: ['treadmill', 'elliptical'] },
+  // 집에서 하는 유산소: 기계가 없어 시간과 심박수만 입력
+  { id: 'home_cardio', name: '맨몸 유산소', yt: '층간소음 없는 유산소 운동', group: 'cardio', part: '유산소', equip: 'bodyweight', cardio: true, ctl: 'free',
+    defaults: { low: {}, mid: {} },
+    tips: ['뛰지 않는 동작을 40초씩 돌아가며 이어서 합니다.', '무릎 높이 올려 제자리 걷기 → 옆으로 발 내딛으며 팔 벌리기 → 섀도복싱 → 앉았다 일어서며 펀치 순서예요.', '대화는 되지만 숨이 조금 차는 정도로 계속합니다.'],
+    cautions: ['한 발은 항상 바닥에 붙이고, 쿵쿵 딛지 않습니다.', '무릎이 아프면 앉는 동작을 빼고 걷기로 바꿉니다.'],
+    alts: ['treadmill', 'bike'] },
 ];
 
 const EX = Object.fromEntries(EXERCISES.map(e => [e.id, e]));
+
+// 집에서 기구 없이 할 수 있는 근력 운동
+const homeOk = ex => !ex.cardio && ex.equip === 'bodyweight' && !ex.gear;
 
 const EQUIP_NAME = { barbell: '바벨', dumbbell: '덤벨', machine: '머신', cable: '케이블', bodyweight: '맨손' };
 
